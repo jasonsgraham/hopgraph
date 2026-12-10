@@ -44,7 +44,7 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 
 ## M0 — Foundations
 
-**Goal**: Everything later milestones are measured against, and the decisions that would be expensive to change later.
+**Goal**: Everything later milestones are measured against, and the decisions that would be expensive to change later. The ordered, owned task breakdown is in [M0-TASKS.md](M0-TASKS.md).
 
 **Deliverables**
 
