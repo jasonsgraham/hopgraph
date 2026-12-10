@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">HopGraph</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2E1065"/>
+      <stop offset="0.55" stop-color="#5B21B6"/>
+      <stop offset="1" stop-color="#0E7490"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.32" r="0.7">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hop" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F59E0B"/>
+      <stop offset="0.5" stop-color="#FCD34D"/>
+      <stop offset="1" stop-color="#FDE68A"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#glow)"/>
+
+  <!-- Graph edges: the two stems of the H -->
+  <g stroke="#E0E7FF" stroke-width="10" stroke-linecap="round" opacity="0.9">
+    <line x1="76" y1="62" x2="76" y2="194"/>
+    <line x1="180" y1="62" x2="180" y2="194"/>
+  </g>
+  <!-- Faint direct edge the hop skips over -->
+  <line x1="76" y1="150" x2="180" y2="150" stroke="#E0E7FF" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 13" opacity="0.55"/>
+
+  <!-- The hop: the crossbar of the H as a leaping arc -->
+  <path d="M76 150 C 92 78, 164 78, 180 150" fill="none" stroke="url(#hop)" stroke-width="13" stroke-linecap="round"/>
+  <!-- Motion ticks behind the take-off -->
+  <g stroke="#FCD34D" stroke-width="5" stroke-linecap="round" opacity="0.75">
+    <line x1="50" y1="118" x2="60" y2="126"/>
+    <line x1="44" y1="138" x2="56" y2="140"/>
+  </g>
+
+  <!-- Nodes -->
+  <g fill="#FFFFFF" stroke="#C7D2FE" stroke-width="4">
+    <circle cx="76" cy="62" r="15"/>
+    <circle cx="76" cy="194" r="15"/>
+    <circle cx="180" cy="62" r="15"/>
+    <circle cx="180" cy="194" r="15"/>
+  </g>
+  <!-- Take-off and landing nodes -->
+  <circle cx="76" cy="150" r="17" fill="#F59E0B" stroke="#FFFFFF" stroke-width="5"/>
+  <circle cx="180" cy="150" r="17" fill="#FDE68A" stroke="#FFFFFF" stroke-width="5"/>
+  <!-- Landing spark -->
+  <g stroke="#FDE68A" stroke-width="5" stroke-linecap="round">
+    <line x1="207" y1="150" x2="218" y2="150"/>
+    <line x1="201" y1="130" x2="210" y2="122"/>
+    <line x1="201" y1="170" x2="210" y2="178"/>
+  </g>
+</svg>

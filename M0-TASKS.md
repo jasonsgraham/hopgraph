@@ -4,6 +4,25 @@ Breaks [PLAN.md M0](PLAN.md#m0--foundations) into ordered, owned tasks. Every M0
 
 Sizes are estimates: **S** ≤ 2 days, **M** 3–5 days, **L** 1–2 weeks of one person's time. With the staffing below, M0 takes about 6 weeks; the critical path is datasets → CSR prototype → topology study → final bundle spec → acceptance.
 
+## Tracking
+
+Each task is a GitHub issue in the [M0 — Foundations milestone](https://github.com/jasonsgraham/hopgraph/milestone/1), labeled by `owner:` role, `wave:`, `size:`, and `kind:`. Dependencies are native "blocked by" links. All tasks are sub-issues of the tracking issue [#35](https://github.com/jasonsgraham/hopgraph/issues/35). Issue numbers differ from task IDs:
+
+| Task | Issue | Task | Issue | Task | Issue |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| M0-01 | [#1](https://github.com/jasonsgraham/hopgraph/issues/1) | M0-15 | [#13](https://github.com/jasonsgraham/hopgraph/issues/13) | M0-33 | [#25](https://github.com/jasonsgraham/hopgraph/issues/25) |
+| M0-02 | [#2](https://github.com/jasonsgraham/hopgraph/issues/2) | M0-16 | [#14](https://github.com/jasonsgraham/hopgraph/issues/14) | M0-34 | [#26](https://github.com/jasonsgraham/hopgraph/issues/26) |
+| M0-03 | [#3](https://github.com/jasonsgraham/hopgraph/issues/3) | M0-17 | [#15](https://github.com/jasonsgraham/hopgraph/issues/15) | M0-35 | [#27](https://github.com/jasonsgraham/hopgraph/issues/27) |
+| M0-04 | [#4](https://github.com/jasonsgraham/hopgraph/issues/4) | M0-20 | [#16](https://github.com/jasonsgraham/hopgraph/issues/16) | M0-36 | [#28](https://github.com/jasonsgraham/hopgraph/issues/28) |
+| M0-05 | [#5](https://github.com/jasonsgraham/hopgraph/issues/5) | M0-21 | [#17](https://github.com/jasonsgraham/hopgraph/issues/17) | M0-37 | [#29](https://github.com/jasonsgraham/hopgraph/issues/29) |
+| M0-06 | [#6](https://github.com/jasonsgraham/hopgraph/issues/6) | M0-22 | [#18](https://github.com/jasonsgraham/hopgraph/issues/18) | M0-40 | [#30](https://github.com/jasonsgraham/hopgraph/issues/30) |
+| M0-07 | [#7](https://github.com/jasonsgraham/hopgraph/issues/7) | M0-23 | [#19](https://github.com/jasonsgraham/hopgraph/issues/19) | M0-41 | [#31](https://github.com/jasonsgraham/hopgraph/issues/31) |
+| M0-10 | [#8](https://github.com/jasonsgraham/hopgraph/issues/8) | M0-24 | [#20](https://github.com/jasonsgraham/hopgraph/issues/20) | M0-42 | [#32](https://github.com/jasonsgraham/hopgraph/issues/32) |
+| M0-11 | [#9](https://github.com/jasonsgraham/hopgraph/issues/9) | M0-25 | [#21](https://github.com/jasonsgraham/hopgraph/issues/21) | M0-43 | [#33](https://github.com/jasonsgraham/hopgraph/issues/33) |
+| M0-12 | [#10](https://github.com/jasonsgraham/hopgraph/issues/10) | M0-30 | [#22](https://github.com/jasonsgraham/hopgraph/issues/22) | M0-44 | [#34](https://github.com/jasonsgraham/hopgraph/issues/34) |
+| M0-13 | [#11](https://github.com/jasonsgraham/hopgraph/issues/11) | M0-31 | [#23](https://github.com/jasonsgraham/hopgraph/issues/23) | | |
+| M0-14 | [#12](https://github.com/jasonsgraham/hopgraph/issues/12) | M0-32 | [#24](https://github.com/jasonsgraham/hopgraph/issues/24) | | |
+
 ## Owners
 
 Owners are roles. Assign each role to a person in the last column before starting.
