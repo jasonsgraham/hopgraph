@@ -1,0 +1,28 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+/python/**/dist/
+/python/**/build/
+*.egg-info/
+
+# Web
+node_modules/
+/web/dist/
+
+# Benchmarks: downloaded datasets and raw run output never go in git (M0-07, M0-15)
+/bench/data/
+/bench/results/raw/
+
+# HopGraph databases created while testing
+*.hop/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

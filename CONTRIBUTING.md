@@ -1,0 +1,52 @@
+# Contributing to HopGraph
+
+HopGraph is in milestone M0 (Foundations). Start from the [M0 tracking issue](https://github.com/jasonsgraham/hopgraph/issues/35) and the task list in [M0-TASKS.md](M0-TASKS.md).
+
+## Repository layout
+
+| Path | Contents | Owner role |
+| :--- | :--- | :--- |
+| `crates/` | The Rust workspace crates of architecture §10 (see [crates/README.md](crates/README.md)) | ARCH |
+| `python/` | The `hopgraph` Python package | PY |
+| `web/` | The TypeScript web explorer | FE |
+| `specs/` | Reference specifications written in M0 | ARCH |
+| `decisions/` | One decision record per decision that is expensive to change | ARCH |
+| `bench/` | Benchmark harness, scenarios, dataset scripts, results history | PERF |
+| `corpus/` | Messy-input fixtures and their expected outcomes | ING |
+| `spikes/` | Throwaway prototypes that answer an M0 question | Per spike |
+
+## Rules
+
+- **Spikes stay in `spikes/`.** They are excluded from the Cargo workspace and are never a dependency of anything in `crates/`. Production code is written fresh; it reuses spike code only where a decision record says so.
+- **Decisions are recorded.** Copy [decisions/0000-template.md](decisions/0000-template.md), cite the harness run behind every number, and list the doc changes the decision requires. ARCH signs off.
+- **Baselines are never linked into HopGraph.** External systems used for comparison (some GPL-licensed) run as separate processes from the harness.
+- **Docs move with the code.** A change that diverges from [architecture.md](architecture.md) updates the doc in the same pull request.
+- **Performance claims come from the harness.** Numbers in docs, issues, and pull requests cite a harness run, not an ad-hoc measurement.
+
+## Toolchain
+
+The Rust toolchain is pinned in [rust-toolchain.toml](rust-toolchain.toml), and `rustup` installs it automatically. Make sure `cargo` resolves to rustup's proxy (`~/.cargo/bin/cargo`), not a system or Homebrew `cargo`, which ignores the pin.
+
+Before pushing, run the same checks as CI:
+
+```console
+$ cargo fmt --all --check
+$ cargo clippy --workspace --all-targets --locked -- -D warnings
+$ cargo test --workspace --locked
+$ cargo doc --workspace --no-deps --locked
+```
+
+## Continuous integration
+
+- **CI** (`.github/workflows/ci.yml`): formatting, crate layering (`.github/scripts/check-layering`), clippy, and docs on Linux; build and test on Linux, macOS, and Windows, each on x86-64 and arm64; and a Linux job that runs the tests under a 16 GB memory cap with swap disabled, after proving that a 17 GB allocation is stopped.
+- **Benchmarks** (`.github/workflows/bench.yml`): a nightly hook for the reference machine. It stays skipped until the machine is registered as a self-hosted runner and the repository variable `BENCH_RUNNER_READY` is `true` (M0-06, M0-15, M0-18).
+
+## Workflow
+
+1. Pick an issue whose **blocked by** list is clear, and assign yourself.
+2. Work on a branch; open a pull request that says `Closes #N`.
+3. CI must be green to merge.
+
+## License
+
+The license is decided in M0 ([#5](https://github.com/jasonsgraham/hopgraph/issues/5)). Until then, crates set `publish = false`.
