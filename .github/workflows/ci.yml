@@ -22,9 +22,11 @@ jobs:
   lint:
     name: fmt, clippy, docs
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions-rust-lang/setup-rust-toolchain@v1 # toolchain from rust-toolchain.toml
+        timeout-minutes: 10
       - run: cargo fmt --all --check
       - run: .github/scripts/check-layering
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -43,9 +45,11 @@ jobs:
           - { name: windows-x86_64, os: windows-2025 }
           - { name: windows-arm64, os: windows-11-arm }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        timeout-minutes: 10
       - run: cargo build --workspace --all-targets --locked
       - run: cargo test --workspace --locked
       - name: C ABI symbol is exported
@@ -55,9 +59,11 @@ jobs:
   memory-capped:
     name: test under a 16 GB memory cap (Linux)
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        timeout-minutes: 10
       - name: Build tests
         run: cargo test --workspace --locked --no-run
       - name: Prove the cap is enforced (a 17 GB allocation must be killed)
