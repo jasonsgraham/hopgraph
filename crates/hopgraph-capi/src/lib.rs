@@ -1,4 +1,4 @@
-//! The HopGraph C ABI (`libhopgraph`): the one engine facade that Python, the CLI, and the
+//! The HopGraph C ABI (`libhopgraph_c`): the one engine facade that Python, the CLI, and the
 //! web server all use (architecture §6.1).
 //!
 //! M0-02 exports a single symbol, [`hopgraph_version`], so the shared library has a stable

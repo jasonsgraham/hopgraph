@@ -823,7 +823,7 @@ Snapshots are cheap because versions carry CSNs. Querying an older state require
 
 ### 6.1 The Core C ABI
 
-The Rust core is exposed through a stable C ABI (`libhopgraph`): open/close, settings, ingest, query, result streaming via the Arrow C Data and C Stream Interfaces, registration of caller-owned Arrow streams (for frame ingest and `LOAD FROM $frame`), procedures, progress callbacks, cancellation, and the UI server. Every surface below uses it, so there is exactly one engine.
+The Rust core is exposed through a stable C ABI (`libhopgraph_c`, or `hopgraph_c.dll` on Windows; the `hopgraph` name belongs to the CLI binary): open/close, settings, ingest, query, result streaming via the Arrow C Data and C Stream Interfaces, registration of caller-owned Arrow streams (for frame ingest and `LOAD FROM $frame`), procedures, progress callbacks, cancellation, and the UI server. Every surface below uses it, so there is exactly one engine.
 
 ### 6.2 CLI: `hopgraph`
 

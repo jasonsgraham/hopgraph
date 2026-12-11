@@ -13,7 +13,7 @@ The Rust workspace of [architecture.md §10](../architecture.md). Every crate ex
 | `hopgraph-graph` | Algorithms and modes, projections, decoded cache, samplers, generators, exporters | core, compute, storage, runtime |
 | `hopgraph-txn` (1.0) | WAL, single-writer MVCC, tombstones, checkpoint, compaction | core, storage |
 | `hopgraph-index` (1.0) | Secondary hash indexes | core, storage |
-| `hopgraph-capi` | C ABI (`libhopgraph`) and Arrow C Data/Stream exports; the one engine facade | core, storage, ingest, query, runtime, graph, txn, index |
+| `hopgraph-capi` | C ABI (`libhopgraph_c`) and Arrow C Data/Stream exports; the one engine facade | core, storage, ingest, query, runtime, graph, txn, index |
 | `hopgraph-server` | In-process HTTP server for the web explorer | core, capi |
 | `hopgraph-cli` | The `hopgraph` binary and REPL | core, capi, server |
 

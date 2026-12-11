@@ -1,6 +1,6 @@
 [package]
 name = "hopgraph-capi"
-description = "The HopGraph C ABI (libhopgraph) and Arrow C Data/Stream exports"
+description = "The HopGraph C ABI (libhopgraph_c) and Arrow C Data/Stream exports"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,10 @@ repository.workspace = true
 publish.workspace = true
 
 [lib]
-# Produces libhopgraph.so / libhopgraph.dylib / hopgraph.dll (architecture §6.1).
-name = "hopgraph"
+# Produces libhopgraph_c.so / libhopgraph_c.dylib / hopgraph_c.dll (architecture §6.1).
+# Not `hopgraph`: the CLI binary owns that name, and on Windows both targets would write
+# target/debug/hopgraph.pdb (rust-lang/cargo#6313).
+name = "hopgraph_c"
 crate-type = ["cdylib", "rlib"]
 
 [dev-dependencies]
