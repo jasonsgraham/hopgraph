@@ -1,0 +1,37 @@
+# Code owners by role (M0-TASKS.md, "Owners").
+# Every role currently maps to @jasonsgraham. When roles are assigned to people,
+# replace the owner on each line below with that person.
+
+# Default (ARCH: tech lead / architect)
+*                       @jasonsgraham
+
+# ARCH
+/specs/                 @jasonsgraham
+/decisions/             @jasonsgraham
+/crates/                @jasonsgraham
+
+# STOR: storage engineer
+/crates/hopgraph-storage/  @jasonsgraham
+
+# ING: ingest engineer
+/crates/hopgraph-ingest/   @jasonsgraham
+/corpus/                   @jasonsgraham
+
+# QRY: query / runtime engineer
+/crates/hopgraph-query/    @jasonsgraham
+/crates/hopgraph-runtime/  @jasonsgraham
+
+# PERF: benchmark engineer
+/bench/                 @jasonsgraham
+
+# INFRA: build and release engineer
+/.github/               @jasonsgraham
+/Cargo.toml             @jasonsgraham
+/Cargo.lock             @jasonsgraham
+/rust-toolchain.toml    @jasonsgraham
+
+# FE: frontend engineer
+/web/                   @jasonsgraham
+
+# PY: Python / DX engineer
+/python/                @jasonsgraham
