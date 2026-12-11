@@ -10,9 +10,6 @@ publish.workspace = true
 [[bin]]
 name = "hopgraph"
 path = "src/main.rs"
-# The C library (hopgraph-capi) is also named `hopgraph`; documenting both would collide
-# on target/doc/hopgraph (rust-lang/cargo#6313). The library docs are the useful ones.
-doc = false
 
 [dependencies]
 hopgraph-core.workspace = true

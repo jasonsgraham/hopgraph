@@ -50,7 +50,7 @@ jobs:
       - run: cargo test --workspace --locked
       - name: C ABI symbol is exported
         if: runner.os == 'Linux'
-        run: nm -D --defined-only target/debug/libhopgraph.so | grep -w hopgraph_version
+        run: nm -D --defined-only target/debug/libhopgraph_c.so | grep -w hopgraph_version
 
   memory-capped:
     name: test under a 16 GB memory cap (Linux)
