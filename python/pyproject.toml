@@ -15,7 +15,7 @@ classifiers = [
   "Programming Language :: Rust",
   "Topic :: Database",
 ]
-# The license is decided in M0-05 (#5).
+license = "Apache-2.0"
 
 [project.urls]
 Repository = "https://github.com/jasonsgraham/hopgraph"

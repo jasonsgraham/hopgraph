@@ -17,4 +17,4 @@ All ten are recorded under M0-41 ([#31](https://github.com/jasonsgraham/hopgraph
 | `io_mode` default | M0-36 [#28](https://github.com/jasonsgraham/hopgraph/issues/28) | STOR | pending |
 | `topology_encoding` default and decoded-cache policy | M0-35 [#27](https://github.com/jasonsgraham/hopgraph/issues/27) | STOR | pending |
 | `reorder` default | M0-35 [#27](https://github.com/jasonsgraham/hopgraph/issues/27) | STOR | pending |
-| License | M0-05 [#5](https://github.com/jasonsgraham/hopgraph/issues/5) | ARCH | pending |
+| License | M0-05 [#5](https://github.com/jasonsgraham/hopgraph/issues/5) | ARCH | [0001: Apache-2.0](0001-license.md) |

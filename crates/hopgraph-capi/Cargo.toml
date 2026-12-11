@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [lib]
 # Produces libhopgraph_c.so / libhopgraph_c.dylib / hopgraph_c.dll (architecture §6.1).

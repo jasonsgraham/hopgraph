@@ -15,6 +15,7 @@
   <a href="https://github.com/jasonsgraham/hopgraph/issues/35"><img alt="Milestone: M0 Foundations" src="https://img.shields.io/badge/milestone-M0%20Foundations-0e7490"></a>
   <img alt="Core: Rust" src="https://img.shields.io/badge/core-Rust-f59e0b">
   <img alt="API: Python first" src="https://img.shields.io/badge/API-Python%20first-1e1b4b">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-0e8a16"></a>
 </p>
 
 ---
@@ -112,4 +113,4 @@ M0 builds the foundations: the benchmark harness, baselines, reference specs, an
 
 ## License
 
-To be decided in M0 ([#5](https://github.com/jasonsgraham/hopgraph/issues/5)).
+[Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [decision record 0001](decisions/0001-license.md).

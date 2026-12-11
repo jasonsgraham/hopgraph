@@ -49,4 +49,4 @@ $ cargo doc --workspace --no-deps --locked
 
 ## License
 
-The license is decided in M0 ([#5](https://github.com/jasonsgraham/hopgraph/issues/5)). Until then, crates set `publish = false`.
+HopGraph is licensed under [Apache-2.0](LICENSE) ([decision record 0001](decisions/0001-license.md)). Under Section 5 of the license, contributions you submit are licensed under the same terms; no separate contributor agreement is needed. Third-party dependencies must use Apache-2.0-compatible licenses (MIT, BSD, ISC, Zlib, Apache-2.0, and similar).

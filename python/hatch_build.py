@@ -62,5 +62,7 @@ class CustomBuildHook(BuildHookInterface):
             raise FileNotFoundError(f"HopGraph C library not found at {library}")
 
         build_data["force_include"][str(library)] = f"hopgraph/_lib/{library_filename()}"
+        for name in ("LICENSE", "NOTICE"):
+            build_data["force_include"][str(workspace / name)] = f"hopgraph/{name}"
         build_data["pure_python"] = False
         build_data["tag"] = f"py3-none-{platform_tag()}"
