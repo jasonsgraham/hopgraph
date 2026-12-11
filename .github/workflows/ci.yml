@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  lint:
+    name: fmt, clippy, docs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1 # toolchain from rust-toolchain.toml
+      - run: cargo fmt --all --check
+      - run: .github/scripts/check-layering
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo doc --workspace --no-deps --locked
+
+  test:
+    name: test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: macos-x86_64, os: macos-26-intel }
+          - { name: macos-arm64, os: macos-26 }
+          - { name: windows-x86_64, os: windows-2025 }
+          - { name: windows-arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - run: cargo build --workspace --all-targets --locked
+      - run: cargo test --workspace --locked
+      - name: C ABI symbol is exported
+        if: runner.os == 'Linux'
+        run: nm -D --defined-only target/debug/libhopgraph.so | grep -w hopgraph_version
+
+  memory-capped:
+    name: test under a 16 GB memory cap (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - name: Build tests
+        run: cargo test --workspace --locked --no-run
+      - name: Prove the cap is enforced (a 17 GB allocation must be killed)
+        run: |
+          set +e
+          .github/scripts/memcap 16G python3 -c "b = bytearray(b'\x01') * (17 * 2**30); print('allocated', len(b))"
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "::error::A 17 GB allocation succeeded; the 16 GB memory cap is not enforced"
+            exit 1
+          fi
+          echo "The 17 GB allocation was stopped (exit status $status), so the cap is enforced"
+      - name: Run tests under the cap
+        run: .github/scripts/memcap 16G cargo test --workspace --locked

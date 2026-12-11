@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Fail if any workspace crate depends on a hopgraph crate outside its allowed layer.
+
+The allowed edges are the "May depend on" column of crates/README.md. Crates declare only the
+dependencies they use; this check keeps every edge pointing in the allowed direction.
+"""
+
+import json
+import subprocess
+import sys
+
+ALLOWED = {
+    "hopgraph-core": set(),
+    "hopgraph-storage": {"core"},
+    "hopgraph-compute": {"core"},
+    "hopgraph-ingest": {"core", "storage"},
+    "hopgraph-query": {"core"},
+    "hopgraph-runtime": {"core", "compute", "storage"},
+    "hopgraph-graph": {"core", "compute", "storage", "runtime"},
+    "hopgraph-txn": {"core", "storage"},
+    "hopgraph-index": {"core", "storage"},
+    "hopgraph-capi": {"core", "storage", "ingest", "query", "runtime", "graph", "txn", "index"},
+    "hopgraph-server": {"core", "capi"},
+    "hopgraph-cli": {"core", "capi", "server"},
+}
+
+meta = json.loads(
+    subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
+        check=True, capture_output=True, text=True,
+    ).stdout
+)
+errors = []
+for pkg in meta["packages"]:
+    name = pkg["name"]
+    if name not in ALLOWED:
+        errors.append(f"{name}: not listed in .github/scripts/check-layering and crates/README.md")
+        continue
+    allowed = {f"hopgraph-{d}" for d in ALLOWED[name]}
+    for dep in pkg["dependencies"]:
+        if dep["name"].startswith("hopgraph-") and dep["name"] not in allowed:
+            errors.append(f"{name} -> {dep['name']} is not an allowed edge")
+missing = set(ALLOWED) - {p["name"] for p in meta["packages"]}
+errors += [f"{name}: listed but not in the workspace" for name in sorted(missing)]
+
+if errors:
+    print("Crate layering violations:", *errors, sep="\n  ")
+    sys.exit(1)
+print(f"Crate layering ok ({len(meta['packages'])} crates)")
