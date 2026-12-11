@@ -2,6 +2,7 @@
   "name": "@hopgraph/explorer",
   "version": "0.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "HopGraph web explorer (skeleton, M0-04)",
   "type": "module",
   "engines": {
