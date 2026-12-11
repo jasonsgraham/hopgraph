@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hopgraph"
+version = "0.0.0"
+description = "HopGraph: an embedded, local-first graph database for data scientists (pre-alpha)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+classifiers = [
+  "Development Status :: 1 - Planning",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Rust",
+  "Topic :: Database",
+]
+# The license is decided in M0-05 (#5).
+
+[project.urls]
+Repository = "https://github.com/jasonsgraham/hopgraph"
+
+[tool.hatch.build.targets.wheel]
+packages = ["hopgraph"]
+
+# Compiles hopgraph-capi and packs libhopgraph_c into a py3-none-<platform> wheel.
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
