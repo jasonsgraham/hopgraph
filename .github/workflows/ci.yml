@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v1 # toolchain from rust-toolchain.toml
         timeout-minutes: 10
       - run: cargo fmt --all --check
@@ -47,7 +47,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         timeout-minutes: 10
       - run: cargo build --workspace --all-targets --locked
@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         timeout-minutes: 10
       - name: Build tests
@@ -79,3 +79,74 @@ jobs:
           echo "The 17 GB allocation was stopped (exit status $status), so the cap is enforced"
       - name: Run tests under the cap
         run: .github/scripts/memcap 16G cargo test --workspace --locked
+
+  python:
+    name: python wheel (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: macos-x86_64, os: macos-26-intel }
+          - { name: macos-arm64, os: macos-26 }
+          - { name: windows-x86_64, os: windows-2025 }
+          - { name: windows-arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        timeout-minutes: 10
+      - uses: actions/setup-python@v7
+        id: py-oldest
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-python@v7
+        id: py-latest
+        with:
+          python-version: "3.x"
+      - name: Build the wheel
+        shell: bash
+        run: python -m pip wheel ./python --no-deps -w dist
+      - name: Wheel is tagged py3-none-<platform>
+        shell: bash
+        run: |
+          ls dist
+          ls dist | grep -E '^hopgraph-[0-9.]+-py3-none-[a-z0-9_]+\.whl$'
+      - name: The same wheel installs and imports on Python 3.11 and the latest Python
+        shell: bash
+        run: |
+          for py in "${{ steps.py-oldest.outputs.python-path }}" "${{ steps.py-latest.outputs.python-path }}"; do
+            "$py" --version
+            "$py" -m pip install --no-index --find-links dist hopgraph
+            "$py" -m unittest discover -s python/tests -v
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-${{ matrix.name }}
+          path: dist/*.whl
+          retention-days: 7
+
+  web:
+    name: web bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check-size
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: web/dist
+          retention-days: 7

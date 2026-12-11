@@ -18,7 +18,7 @@ jobs:
     runs-on: [self-hosted, hopgraph-reference]
     timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Run the benchmark harness
         run: |
           if [ ! -x bench/run ]; then

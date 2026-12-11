@@ -1,0 +1,20 @@
+{
+  "name": "@hopgraph/explorer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "HopGraph web explorer (skeleton, M0-04)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "check-size": "node scripts/check-size.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

@@ -1,0 +1,36 @@
+:root {
+  color-scheme: light dark;
+  font-family: Inter, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  color: #1e1b4b;
+  background: #f8fafc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: #f8fafc;
+    background: #0d1117;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+.shell {
+  max-width: 40rem;
+  margin: 15vh auto 0;
+  padding: 0 1.5rem;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.logo {
+  display: block;
+  margin: 0 auto 1rem;
+}
+
+h1 {
+  margin: 0 0 0.5rem;
+  font-size: 2rem;
+  letter-spacing: -0.02em;
+}
