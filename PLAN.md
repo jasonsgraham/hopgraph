@@ -54,7 +54,8 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 - **Web API contract** (architecture §7.1): endpoints, payloads, Arrow stream framing, auth token, write opt-in, cancellation.
 - **Extension ABI design** (architecture §6.6): registration points for readers, URL schemes, functions, procedures, and index types. Built-in features use it from M1 onward.
 - **Settings model** (architecture §6.5): names, defaults, scopes, and sources.
-- **Benchmark harness**: scripted dataset download with pinned sources and checksums (a one-time conversion to plain text where a source isn't text), scenario runner, peak-RSS and wall-time capture, result history.
+- **Benchmark harness**: scripted dataset download with pinned sources and checksums (a one-time conversion to plain text where a source isn't text), scenario runner, peak-RSS and wall-time capture, hardware counters (cycles and instructions per byte or per edge) where the OS exposes them, result history.
+- **CI performance-regression gate**: kernel micro-benchmarks on every pull request, compared with `main` on instruction counts and wall time, failing beyond a noise-derived threshold.
 - **Dataset list**: soc-LiveJournal1, com-Orkut, Twitter-2010, com-Friendster, ogbn-arxiv, ogbn-products, ogbn-papers100M, and LDBC SNB SF1 (as a Kùzu 0.11.3 export).
 - **Baselines**: DuckDB (scans, aggregations, join-based k-hop) and DuckPGQ. For algorithms: NetworKit (every algorithm it shares with the 0.1 catalog), GAPBS (BFS, SSSP, PageRank, connected components, betweenness, triangle count), igraph, and Neo4j GDS Community Edition (end-to-end load + project + run; its 4-core concurrency cap is recorded with every result). Kùzu 0.11.3 and the current LadybugDB release (ingest, k-hop, cyclic patterns, `UNWIND` + `MERGE` write path, Cypher result oracles). PyG in-memory loaders (GNN sampling).
 - **Secondary machine**: A 64 GB, 8-core workstation runs NetworKit, GAPBS, and GDS on graphs that don't fit in 16 GB, to measure HopGraph's paging cost against in-memory baselines. HopGraph itself is always measured on the 16 GB reference machine.
@@ -85,7 +86,8 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 
 **Deliverables**
 
-- Readers: delimited text (parallel byte-range parsing, serial fallback for quoted newlines), JSON Lines, Parquet, Arrow IPC, `.npy`/`.npz` (`edge_index` arrays); gzip/zstd; globs and directories. All are registered through the extension ABI.
+- Readers: delimited text (SIMD structural indexing; exact parallel chunking that includes files with quoted newlines, architecture §2.5), JSON Lines, Parquet, Arrow IPC, `.npy`/`.npz` (`edge_index` arrays); gzip/zstd; globs and directories. All are registered through the extension ABI.
+- Continuous fuzzing of the sniffer and every reader, seeded from the corpus, as simdjson does for its parsers.
 - Sniffer for dialect, header, types, roles, and mapping (architecture §2.3), with confidence flags and `sniff_strict`; `hopgraph sniff`.
 - Roles `edges`, `adjacency`, `mixed` (edge records), plus node IDs from `nodes` files (properties come in M2).
 - ID resolution: namespaces; dense-integer fast path; out-of-core dictionary; persisted `physical_of` / `logical_of` (architecture §1.2).
@@ -105,6 +107,7 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 **Acceptance**
 
 - Every fixture in the corpus ingests to its expected graph (node/edge counts, adjacency, directedness, namespaces), or fails with its expected error message.
+- Every delimited-text fixture, including those with quoted newlines and backslash-escaped quotes, produces identical output with 1 and 8 threads and under every forced `simd_tier`.
 - Twitter-2010 and com-Friendster (undirected) meet the ingest, peak-RSS, size, and reopen targets.
 - Append ingest of a second edge file into Twitter-2010 rewrites only the touched relationship types and matches a from-scratch ingest of both files.
 - Killing the process at random points during ingest or append ingest always leaves a bundle that opens to the previous generation and passes `verify`.
@@ -303,6 +306,7 @@ These are initial targets on the reference machine. M0 recalibrates them against
 | R-MAT generator, scale 26, edge factor 16 (≈67M nodes, ≈1.07B edges) | Generated into a bundle | ≤ 3 min; peak RSS ≤ 12 GB |
 | Filter + aggregate on node properties | 100M-row Parquet file, attached | Within 1.5× of DuckDB on the same file |
 | Feature ingest from text | ogbn-products (≈2.4M nodes, ≈62M edges, 100-dim features) | ≤ 2 min |
+| Delimited-text parsing | soc-LiveJournal1 text edge list, warm cache | ≥ 1 GB/s per core, scaling across 8 cores until memory bandwidth limits it |
 | Ingest from compressed `.npz` | ogbn-papers100M (≈111M nodes, ≈1.6B edges, ≈57 GB features) | ≤ 30 min; peak RSS ≤ 12 GB |
 | Larger-than-RAM feature fetch | ogbn-papers100M feature column | Random 1,024-row batches served; RSS within `memory_limit` |
 | GNN neighborhood sampling | ogbn-papers100M, fan-out [15, 10, 5], batch 1,024 | ≥ 50% of PyG's in-memory sampler throughput on ogbn-products; RSS within `memory_limit` |
@@ -315,7 +319,7 @@ These are initial targets on the reference machine. M0 recalibrates them against
 
 | Risk | Impact | Mitigation |
 | :--- | :--- | :--- |
-| Text parsing throughput dominates ingest time | Misses ingest targets | Parallel byte-range parsing in M1 first; profile early on the M0 datasets; SIMD delimiter scanning |
+| Text parsing throughput dominates ingest time | Misses ingest targets | simdjson-style structural indexing and exact parallel chunking (architecture §2.5), built first in M1; per-core parse throughput target; profiled early on the M0 datasets |
 | Random writes thrash during the CSR build when the graph exceeds RAM | Ingest slows by orders of magnitude | Bucketed, sequential-write builder (architecture §2.5) from the start; no mmap scatter writes |
 | String-ID dictionaries larger than RAM | OOM during ingest | Hash-partitioned spill path; tested with a synthetic 500M-distinct-string input in M1 |
 | mmap pathologies on larger-than-RAM random access (synchronous faults, TLB shootdowns, eviction) | Traversal and feature fetch stall | Buffered `pread` mode behind the VFS; M0 study sets the default |

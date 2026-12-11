@@ -10,18 +10,18 @@ Each task is a GitHub issue in the [M0 — Foundations milestone](https://github
 
 | Task | Issue | Task | Issue | Task | Issue |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| M0-01 | [#1](https://github.com/jasonsgraham/hopgraph/issues/1) | M0-15 | [#13](https://github.com/jasonsgraham/hopgraph/issues/13) | M0-33 | [#25](https://github.com/jasonsgraham/hopgraph/issues/25) |
-| M0-02 | [#2](https://github.com/jasonsgraham/hopgraph/issues/2) | M0-16 | [#14](https://github.com/jasonsgraham/hopgraph/issues/14) | M0-34 | [#26](https://github.com/jasonsgraham/hopgraph/issues/26) |
-| M0-03 | [#3](https://github.com/jasonsgraham/hopgraph/issues/3) | M0-17 | [#15](https://github.com/jasonsgraham/hopgraph/issues/15) | M0-35 | [#27](https://github.com/jasonsgraham/hopgraph/issues/27) |
-| M0-04 | [#4](https://github.com/jasonsgraham/hopgraph/issues/4) | M0-20 | [#16](https://github.com/jasonsgraham/hopgraph/issues/16) | M0-36 | [#28](https://github.com/jasonsgraham/hopgraph/issues/28) |
-| M0-05 | [#5](https://github.com/jasonsgraham/hopgraph/issues/5) | M0-21 | [#17](https://github.com/jasonsgraham/hopgraph/issues/17) | M0-37 | [#29](https://github.com/jasonsgraham/hopgraph/issues/29) |
-| M0-06 | [#6](https://github.com/jasonsgraham/hopgraph/issues/6) | M0-22 | [#18](https://github.com/jasonsgraham/hopgraph/issues/18) | M0-40 | [#30](https://github.com/jasonsgraham/hopgraph/issues/30) |
-| M0-07 | [#7](https://github.com/jasonsgraham/hopgraph/issues/7) | M0-23 | [#19](https://github.com/jasonsgraham/hopgraph/issues/19) | M0-41 | [#31](https://github.com/jasonsgraham/hopgraph/issues/31) |
-| M0-10 | [#8](https://github.com/jasonsgraham/hopgraph/issues/8) | M0-24 | [#20](https://github.com/jasonsgraham/hopgraph/issues/20) | M0-42 | [#32](https://github.com/jasonsgraham/hopgraph/issues/32) |
-| M0-11 | [#9](https://github.com/jasonsgraham/hopgraph/issues/9) | M0-25 | [#21](https://github.com/jasonsgraham/hopgraph/issues/21) | M0-43 | [#33](https://github.com/jasonsgraham/hopgraph/issues/33) |
-| M0-12 | [#10](https://github.com/jasonsgraham/hopgraph/issues/10) | M0-30 | [#22](https://github.com/jasonsgraham/hopgraph/issues/22) | M0-44 | [#34](https://github.com/jasonsgraham/hopgraph/issues/34) |
-| M0-13 | [#11](https://github.com/jasonsgraham/hopgraph/issues/11) | M0-31 | [#23](https://github.com/jasonsgraham/hopgraph/issues/23) | | |
-| M0-14 | [#12](https://github.com/jasonsgraham/hopgraph/issues/12) | M0-32 | [#24](https://github.com/jasonsgraham/hopgraph/issues/24) | | |
+| M0-01 | [#1](https://github.com/jasonsgraham/hopgraph/issues/1) | M0-15 | [#13](https://github.com/jasonsgraham/hopgraph/issues/13) | M0-32 | [#24](https://github.com/jasonsgraham/hopgraph/issues/24) |
+| M0-02 | [#2](https://github.com/jasonsgraham/hopgraph/issues/2) | M0-16 | [#14](https://github.com/jasonsgraham/hopgraph/issues/14) | M0-33 | [#25](https://github.com/jasonsgraham/hopgraph/issues/25) |
+| M0-03 | [#3](https://github.com/jasonsgraham/hopgraph/issues/3) | M0-17 | [#15](https://github.com/jasonsgraham/hopgraph/issues/15) | M0-34 | [#26](https://github.com/jasonsgraham/hopgraph/issues/26) |
+| M0-04 | [#4](https://github.com/jasonsgraham/hopgraph/issues/4) | M0-18 | [#36](https://github.com/jasonsgraham/hopgraph/issues/36) | M0-35 | [#27](https://github.com/jasonsgraham/hopgraph/issues/27) |
+| M0-05 | [#5](https://github.com/jasonsgraham/hopgraph/issues/5) | M0-20 | [#16](https://github.com/jasonsgraham/hopgraph/issues/16) | M0-36 | [#28](https://github.com/jasonsgraham/hopgraph/issues/28) |
+| M0-06 | [#6](https://github.com/jasonsgraham/hopgraph/issues/6) | M0-21 | [#17](https://github.com/jasonsgraham/hopgraph/issues/17) | M0-37 | [#29](https://github.com/jasonsgraham/hopgraph/issues/29) |
+| M0-07 | [#7](https://github.com/jasonsgraham/hopgraph/issues/7) | M0-22 | [#18](https://github.com/jasonsgraham/hopgraph/issues/18) | M0-40 | [#30](https://github.com/jasonsgraham/hopgraph/issues/30) |
+| M0-10 | [#8](https://github.com/jasonsgraham/hopgraph/issues/8) | M0-23 | [#19](https://github.com/jasonsgraham/hopgraph/issues/19) | M0-41 | [#31](https://github.com/jasonsgraham/hopgraph/issues/31) |
+| M0-11 | [#9](https://github.com/jasonsgraham/hopgraph/issues/9) | M0-24 | [#20](https://github.com/jasonsgraham/hopgraph/issues/20) | M0-42 | [#32](https://github.com/jasonsgraham/hopgraph/issues/32) |
+| M0-12 | [#10](https://github.com/jasonsgraham/hopgraph/issues/10) | M0-25 | [#21](https://github.com/jasonsgraham/hopgraph/issues/21) | M0-43 | [#33](https://github.com/jasonsgraham/hopgraph/issues/33) |
+| M0-13 | [#11](https://github.com/jasonsgraham/hopgraph/issues/11) | M0-30 | [#22](https://github.com/jasonsgraham/hopgraph/issues/22) | M0-44 | [#34](https://github.com/jasonsgraham/hopgraph/issues/34) |
+| M0-14 | [#12](https://github.com/jasonsgraham/hopgraph/issues/12) | M0-31 | [#23](https://github.com/jasonsgraham/hopgraph/issues/23) | | |
 
 ## Owners
 
@@ -34,7 +34,7 @@ Owners are roles. Assign each role to a person in the last column before startin
 | ING | Ingest engineer | Ingest spec schema, messy-input corpus, remote test servers | |
 | QRY | Query / runtime engineer | Parser, scheduler, and factorized-representation spikes; Cypher oracle query set | |
 | PERF | Benchmark engineer | Machines, datasets, harness, all external baselines, target recalibration | |
-| INFRA | Build and release engineer | Workspace, CI, HTTP stack and remote I/O client evaluations | |
+| INFRA | Build and release engineer | Workspace, CI, the performance-regression gate, HTTP stack and remote I/O client evaluations | |
 | FE | Frontend engineer | Web skeleton, web API contract, renderer spike | |
 | PY | Python / DX engineer | Settings model, Python skeleton, PyG baseline | |
 
@@ -100,9 +100,10 @@ Tasks within a wave run in parallel unless a dependency says otherwise.
 | M0-12 | Bundle format spec v0, draft (architecture §1.0): directory entries, manifest fields, the generation-write protocol step by step, reclamation including Windows deferral, checksums, `LOCK` semantics and holder reporting, version rule. Partition file encoding left open until M0-35 | STOR | M0-01 | M | `specs/bundle-format.md` (draft) |
 | M0-13 | Extension ABI design (architecture §6.6): registration points for readers, URL schemes, functions, procedures, and index types; ABI versioning; memory ownership across the C boundary; how built-ins register through it | ARCH | M0-02 | M | `specs/extension-abi.md` |
 | M0-14 | Web API contract (architecture §7.1): endpoints, JSON payloads, Arrow IPC framing, progress events, cancellation, session token, write opt-in, element-budget enforcement, error shape; plus a mock server the frontend can build against in M1 | FE (ARCH reviews) | M0-10 | M | `specs/web-api.md`, machine-readable API description, and a runnable mock server |
-| M0-15 | Benchmark harness core: scenario format, runner, wall time, peak RSS excluding clean file-backed pages (method documented per OS), cold- and warm-cache control, results history, and a report against [Performance Targets](PLAN.md#performance-targets) | PERF | M0-03, M0-06 | L | `bench/` runs a sample scenario on both machines and appends to history |
+| M0-15 | Benchmark harness core: scenario format, runner, wall time, peak RSS excluding clean file-backed pages (method documented per OS), hardware counters (cycles and instructions per byte or per edge, from Linux perf events and macOS kperf; wall time only where counters aren't available), cold- and warm-cache control, results history, and a report against [Performance Targets](PLAN.md#performance-targets) | PERF | M0-03, M0-06 | L | `bench/` runs a sample scenario on both machines, records counters on Linux and macOS, and appends to history |
 | M0-16 | Messy-input corpus: every case listed in PLAN M0, each with an expected-outcome file (graph counts and adjacency, or the expected error message and location) | ING | M0-11 | L | `corpus/` with one expected-outcome file per fixture |
 | M0-17 | Remote test servers: local HTTP and S3-compatible servers with credentials, runnable in CI | ING, INFRA | M0-03 | S | CI job serves the remote fixtures of M0-16 |
+| M0-18 | CI performance-regression gate: on every pull request and nightly, a fixed set of kernel micro-benchmarks (starting with the M0 spike kernels and growing each milestone) runs on the reference machine as a self-hosted runner and is compared with `main` on instruction counts and wall time. A regression beyond a threshold set from measured noise fails the check, as simdjson's performance-check CI job does | INFRA, PERF | M0-03, M0-06, M0-15 | M | Gate runs on pull requests; a deliberately slowed kernel fails it and the unmodified one passes |
 | M0-20 | **Spike: CSR prototype.** Build CSR files from a text edge list (in memory is acceptable for the spike; Twitter-2010 may be built on the 64 GB machine). Blocked delta + bit-packed encoding (128-entry blocks, SIMD decode) and a fixed-width variant; `degree` and `bfs` reordering; mmap and `pread` readers; PageRank, BFS, WCC, and triangle-count kernels | STOR | M0-02, M0-07 | L | `spikes/csr/` produces files for LiveJournal, Orkut, and Twitter-2010, and its kernels match NetworKit results on LiveJournal |
 | M0-21 | **Spike: Cypher parser.** Both options parse the same subset (patterns including variable-length and Kùzu's `*SHORTEST`, `WHERE`, `RETURN`, `CALL`). Compare error messages on a fixed set of malformed queries, compile time, and code size | QRY | M0-02 | M | Comparison table, input to M0-41 |
 | M0-22 | **Spike: morsel scheduler.** Custom work-stealing vs. an existing pool, on the M0-20 kernels: degree-aware splitting on Twitter-2010 supernodes, per-core utilization, and cancellation latency | QRY | M0-20 | M | Comparison table, input to M0-41 |
@@ -131,7 +132,7 @@ Tasks within a wave run in parallel unless a dependency says otherwise.
 | M0-41 | Decision records for all ten M0 decisions (table below); ARCH signs off each | Per table | Per table | S each | Ten records in `decisions/`; provisional defaults in architecture §6.5 and §1.3 updated |
 | M0-42 | Recalibrate [Performance Targets](PLAN.md#performance-targets) from the measured baselines and spike numbers; update PLAN.md, and DESIGN.md and architecture.md wherever a target or default changes | PERF, ARCH | M0-30 to M0-37 | M | Every target row cites the harness run it is based on |
 | M0-43 | Spec consistency review: every `specs/` document against architecture.md, resolving each difference in one or the other | ARCH | M0-10, M0-11, M0-13, M0-14, M0-40, M0-41 | M | Review notes; zero open differences |
-| M0-44 | M0 acceptance run: all PLAN M0 acceptance criteria checked on the reference machine (and the secondary machine where specified); CI green on every platform | PERF, ARCH | M0-03, M0-16, M0-42, M0-43 | S | Acceptance report linked from PLAN.md M0 |
+| M0-44 | M0 acceptance run: all PLAN M0 acceptance criteria checked on the reference machine (and the secondary machine where specified); CI green on every platform, including the performance-regression gate | PERF, ARCH | M0-03, M0-16, M0-18, M0-42, M0-43 | S | Acceptance report linked from PLAN.md M0 |
 
 **Decision records (M0-41)**
 
@@ -159,6 +160,7 @@ Tasks within a wave run in parallel unless a dependency says otherwise.
 | Extension ABI design | M0-13 |
 | Settings model | M0-10 |
 | Benchmark harness | M0-15 |
+| CI performance-regression gate | M0-18 |
 | Dataset list | M0-07 |
 | Baselines | M0-30 to M0-34 |
 | Secondary machine | M0-06, M0-31 |

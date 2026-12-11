@@ -421,7 +421,7 @@ The combined forms the requirements name ("edges with features", "nodes with fea
 | Container | Notes |
 | :--- | :--- |
 | Delimited text | Any single-byte delimiter or runs of whitespace; quote and escape characters; optional header; comment prefixes (`#`, `%`, or custom); configurable null tokens; UTF-8 (with BOM detection) |
-| JSON Lines | One object per line; nested fields addressed by path |
+| JSON Lines | One object per line; nested fields addressed by path. Parsed simdjson-style: SIMD structural indexing of fixed-size batches on one thread overlaps with field extraction on others, and extraction is on demand, decoding only the fields the spec or a `LOAD FROM` projection references. M1 chooses between an existing Rust SIMD JSON parser and HopGraph's own structural indexer |
 | Parquet | Attached by default; pushdown (§1.4C) |
 | Arrow IPC / Feather | Attached by default; zero-copy when uncompressed |
 | NumPy `.npy` / `.npz` | Feature matrices (`node_features`, `edge_features`, positional) and `edge_index` arrays; `.npz` members addressed by name. `.npy` files and stored `.npz` members are attached by default; compressed members are imported |
@@ -475,7 +475,12 @@ flowchart LR
   W --> M
 ```
 
-1. **Parallel parse**: Each file is split into byte ranges aligned to line boundaries and parsed by all cores into Arrow batches. If the sniffer finds quoted fields containing newlines, the file is parsed serially, since chunk boundaries can't be found safely. gzip streams are decompressed by one thread feeding the parsers.
+1. **Parallel parse** (techniques from simdjson, its CSV sibling simdcsv, and the parallel CSV-loading literature):
+   - **Structural indexing**: SIMD compares and table lookups classify each 64-byte block into bitmasks: delimiter, quote, newline and CR, escape, comment prefix, whitespace. Quoted regions are masked out with a prefix XOR over the quote mask (carry-less multiply on x86-64 and arm64). RFC 4180 doubled quotes toggle the mask twice, so they need no special case. For backslash-escaped dialects, quotes preceded by an odd-length run of backslashes are removed first, as simdjson does. Whitespace-run delimiters keep only the first byte of each run. The surviving bits become field-boundary indexes.
+   - **Exact parallel chunking**: A first pass counts quote parity per byte range at memory bandwidth. A prefix XOR across ranges gives each range's starting quote state, so every range begins at its first unquoted newline and all cores parse it, including files whose quoted fields contain newlines. One case can't use parity: a comment prefix is set and comment lines contain quotes (the sniffer detects this). Those files parse speculatively instead: each range assumes it starts outside quotes, the assumption is checked against the previous range's end state, and a range that guessed wrong is reparsed.
+   - **Field conversion**: Only the columns the spec keeps are converted; the index skips the rest. Integers take a SWAR fast path (8 digits per step), and floats use the Eisel–Lemire algorithm directly on byte slices. UTF-8 is validated with SIMD in the same pass rather than in a separate one.
+   - **Decompression**: A gzip stream is decompressed by one thread feeding the parsers. Multi-member (BGZF) gzip and multi-frame zstd decompress in parallel.
+   - **Tail padding**: SIMD kernels read whole blocks. The last partial block of a memory-mapped file is copied into a padded buffer rather than read past the end of the mapping, the same approach as simdjson's padded memory map.
 2. **ID resolution**:
    - Dense-integer fast path (§1.2): none needed.
    - Otherwise, distinct logical IDs are collected with a hash table while it fits within the budget. Beyond that, IDs are hash-partitioned to spill files and each partition is deduplicated separately. The persisted `physical_of` table and `logical_of` column are written, and edge endpoints are then rewritten to physical IDs in a streaming pass.
@@ -603,7 +608,7 @@ The design is inspired by the HyPer and DuckDB morsel papers.
 3. `Expand` finds all neighbors in the requested partitions and appends them as a new factorized group (§3.7), then pushes the batch to the next stage.
 4. `Project` fetches properties only for rows that reach the end.
 
-**C. Vectorized kernels**: Hot paths (neighbor decode, filter, projection, label intersection) are pre-compiled SIMD kernels, selected at startup by runtime CPU-feature detection. The pipeline is type-specialized at plan time, so there is no runtime dispatch per row.
+**C. Vectorized kernels**: Hot paths (text structural indexing, neighbor decode, filter, projection, label intersection) are pre-compiled SIMD kernels, selected at startup by runtime CPU-feature detection. The pipeline is type-specialized at plan time, so there is no runtime dispatch per row. As in simdjson, every kernel has a portable fallback. The selected tier (e.g. AVX-512, AVX2, NEON, fallback) is reported by the `simd_tier` setting (§6.5), and CI forces each lower tier so every kernel is tested on every runner.
 
 **D. Cancellation and progress**: Every pipeline checks a cancellation flag between morsels and reports progress, so Ctrl-C in the REPL, a Jupyter interrupt, or the UI's stop button ends a query promptly.
 
@@ -912,6 +917,7 @@ The Python package is a thin wrapper over the C ABI loaded with `ctypes`. The sh
 | `durability` (1.0) | `full` | WAL `fsync` policy (§5.2) |
 | `ui_element_budget` | 50,000 | Maximum elements sent to the explorer (§7.2) |
 | `progress` | On in interactive sessions | Progress reporting |
+| `simd_tier` | Best tier the CPU supports | Kernel tier in use (§3.3C); can only be lowered, for testing and diagnosis |
 | `sniff_strict` | `true` | Fail on low-confidence sniffer guesses instead of applying them (§2.3) |
 
 Settings are set through `connect(**settings)` / `db.set()`, `CALL hopgraph.set('threads', 4)`, CLI flags (`--threads 4`) and `.set`, or `HOPGRAPH_<NAME>` environment variables. `CALL hopgraph.settings()` lists current values and where each came from. Settings belong to the session; none are persisted in the bundle.
