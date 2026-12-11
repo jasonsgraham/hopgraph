@@ -1,0 +1,11 @@
+[package]
+name = "hopgraph-core"
+description = "Core types shared by every HopGraph crate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

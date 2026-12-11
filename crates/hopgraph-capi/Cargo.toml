@@ -1,0 +1,20 @@
+[package]
+name = "hopgraph-capi"
+description = "The HopGraph C ABI (libhopgraph) and Arrow C Data/Stream exports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# Produces libhopgraph.so / libhopgraph.dylib / hopgraph.dll (architecture §6.1).
+name = "hopgraph"
+crate-type = ["cdylib", "rlib"]
+
+[dev-dependencies]
+# Only the version test uses core so far; it becomes a normal dependency in M1.
+hopgraph-core.workspace = true
+
+[lints]
+workspace = true
