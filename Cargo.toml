@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Spikes are throwaway prototypes with their own manifests (spikes/README.md).
+exclude = ["spikes"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+repository = "https://github.com/jasonsgraham/hopgraph"
+# The license is decided in M0-05 (#5); nothing is published until then.
+publish = false
+
+# Internal crates are added here when their first dependent appears. Allowed dependency
+# directions are checked in CI by .github/scripts/check-layering (crates/README.md).
+[workspace.dependencies]
+hopgraph-core = { path = "crates/hopgraph-core" }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"

@@ -1,0 +1,11 @@
+[package]
+name = "hopgraph-compute"
+description = "HopGraph compute kernels: SIMD, traversal, spillable operators"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

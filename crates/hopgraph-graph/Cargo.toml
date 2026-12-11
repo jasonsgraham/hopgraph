@@ -1,0 +1,11 @@
+[package]
+name = "hopgraph-graph"
+description = "HopGraph graph analytics: algorithms, projections, samplers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

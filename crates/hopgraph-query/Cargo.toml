@@ -1,0 +1,11 @@
+[package]
+name = "hopgraph-query"
+description = "HopGraph query front end: Cypher parser, binder, optimizer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
