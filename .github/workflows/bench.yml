@@ -1,0 +1,28 @@
+name: Benchmarks
+
+# Nightly benchmark hook for the reference machine (M0-06, M0-15, M0-18).
+# The job stays skipped until the machine is registered as a self-hosted runner with the
+# label `hopgraph-reference` and the repository variable BENCH_RUNNER_READY is "true".
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    if: vars.BENCH_RUNNER_READY == 'true'
+    runs-on: [self-hosted, hopgraph-reference]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run the benchmark harness
+        run: |
+          if [ ! -x bench/run ]; then
+            echo "::notice::bench/run does not exist yet; the harness is M0-15 (#13)"
+            exit 0
+          fi
+          bench/run --suite nightly

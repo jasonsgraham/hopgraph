@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Run a command under a hard memory cap with swap disabled, in a transient systemd scope.
+# Linux CI only (cgroup v2). Usage: memcap <limit> <command> [args...]
+#   memcap 16G cargo test --workspace --locked
+set -euo pipefail
+
+if [ "$#" -lt 2 ]; then
+  echo "usage: memcap <limit> <command> [args...]" >&2
+  exit 64
+fi
+limit="$1"
+shift
+
+# The scope is created as root; the command then drops back to the invoking user with the
+# toolchain environment preserved (sudo would otherwise reset PATH).
+exec sudo systemd-run --scope --quiet \
+  -p MemoryMax="$limit" -p MemorySwapMax=0 \
+  -- sudo -u "$(id -un)" env \
+  "PATH=$PATH" "HOME=$HOME" \
+  "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+  "RUSTFLAGS=${RUSTFLAGS:-}" "CARGO_TERM_COLOR=${CARGO_TERM_COLOR:-auto}" \
+  "$@"
