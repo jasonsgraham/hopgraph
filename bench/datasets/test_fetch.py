@@ -141,6 +141,15 @@ class LockPins(unittest.TestCase):
         self.assertNotEqual(fetch.digest(d)["tree_sha256"], before["tree_sha256"])
         self.assertEqual(before["files"], 1)
 
+    def test_tree_hash_ignores_macos_metadata_files(self):
+        d = self.tmp / "m"
+        d.mkdir()
+        (d / "a").write_text("x")
+        before = fetch.digest(d)
+        (d / ".DS_Store").write_bytes(b"\0")
+        (d / "._a").write_bytes(b"\0")
+        self.assertEqual(fetch.digest(d), before)
+
 
 def npy(values, shape, descr="<i8", fortran=False) -> bytes:
     header = repr({"descr": descr, "fortran_order": fortran, "shape": shape}).encode()
