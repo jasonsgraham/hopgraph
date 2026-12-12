@@ -1,0 +1,269 @@
+"""Tests for the benchmark harness: python3 -m unittest discover -s bench/harness -t bench -v"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from harness import cache, history, procs, runner, scenarios, targets
+
+MIB = 2**20
+
+
+def can_drop_caches() -> bool:
+    if sys.platform == "darwin":
+        return subprocess.run(["sudo", "-n", "/usr/sbin/purge"], capture_output=True, check=False).returncode == 0
+    return True  # Linux falls back to posix_fadvise(DONTNEED), which needs no privileges
+
+
+class Measure(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def run_cmd(self, code: str, **kw) -> procs.Measurement:
+        return procs.run(
+            [sys.executable, "-c", code], env=dict(os.environ), cwd=self.tmp,
+            stdout=self.tmp / "out", stderr=self.tmp / "err", timeout_s=kw.pop("timeout_s", 60), **kw,
+        )
+
+    def test_peak_memory_counts_touched_anonymous_memory_not_the_harness(self):
+        ballast = b"x" * (300 * MIB)  # the harness's own memory must not leak into the child's peak
+        m = self.run_cmd("import time\nb = b'y' * (200 << 20)\ntime.sleep(0.3)\ndel b\ntime.sleep(0.1)")
+        del ballast
+        self.assertEqual(m.exit_code, 0)
+        self.assertGreaterEqual(m.peak_rss_bytes, 200 * MIB)
+        self.assertLess(m.peak_rss_bytes, 300 * MIB)
+
+    def test_mapped_file_pages_are_excluded(self):
+        data = self.tmp / "data.bin"
+        data.write_bytes(os.urandom(MIB) * 128)
+        code = textwrap.dedent(f"""
+            import mmap, time
+            with open({str(data)!r}, "rb") as f, mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ) as m:
+                total = sum(m[i] for i in range(0, len(m), 4096))
+                time.sleep(0.3)
+        """)
+        m = self.run_cmd(code)
+        self.assertEqual(m.exit_code, 0)
+        self.assertLess(m.peak_rss_bytes, 64 * MIB)  # 128 MiB of clean file pages were resident
+
+    def test_descendant_memory_is_included(self):
+        child = "import time; b = b'z' * (150 << 20); time.sleep(0.5)"
+        m = self.run_cmd(f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}], check=True)")
+        self.assertEqual(m.exit_code, 0)
+        self.assertGreaterEqual(m.peak_rss_bytes, 150 * MIB)
+        self.assertGreaterEqual(m.max_processes, 2)
+        if sys.platform == "darwin":
+            self.assertFalse(m.counters["complete"])  # macOS counts the root process only
+
+    def test_counters_scale_with_work_when_available(self):
+        small = self.run_cmd("x = 0\nfor i in range(200_000): x += i")
+        large = self.run_cmd("x = 0\nfor i in range(4_000_000): x += i")
+        if large.instructions is None:
+            self.assertTrue(large.counters["reason"], "missing counters must say why")
+            self.skipTest(f"no counters here: {large.counters['reason']}")
+        self.assertTrue(large.counters["complete"])
+        self.assertGreater(large.cycles, 0)
+        self.assertGreater(large.instructions - small.instructions, 10 * 3_800_000)
+
+    def test_timeout_kills_the_process_group(self):
+        m = self.run_cmd("import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\ntime.sleep(60)",
+                         timeout_s=1)
+        self.assertTrue(m.timed_out)
+        self.assertLess(m.wall_s, 10)
+
+    def test_exit_code_and_cpu_time(self):
+        m = self.run_cmd("import sys\nx = sum(range(3_000_000))\nsys.exit(3)")
+        self.assertEqual(m.exit_code, 3)
+        self.assertGreater(m.user_s, 0)
+
+    def test_parse_perf_csv(self):
+        plain = "# started on x\n\n123456,,cycles,1000,100.00,,\n654321,,instructions,1000,100.00,5.3,insn per cycle\n"
+        self.assertEqual(procs.parse_perf_csv(plain), ({"cycles": 123456, "instructions": 654321}, None))
+        hybrid = "10,,cpu_core/cycles/,1,100,,\n5,,cpu_atom/cycles/,1,100,,\n7,,cpu_core/instructions/u,1,100,,\n"
+        self.assertEqual(procs.parse_perf_csv(hybrid)[0], {"cycles": 15, "instructions": 7})
+        unsupported = "<not supported>,,cycles,0,100.00,,\n<not counted>,,instructions,0,0.00,,\n"
+        totals, reason = procs.parse_perf_csv(unsupported)
+        self.assertEqual(totals, {"cycles": None, "instructions": None})
+        self.assertIn("not supported", reason)
+
+
+class Cache(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        (self.tmp / "d").mkdir()
+        (self.tmp / "d" / "a.txt").write_bytes(os.urandom(8 * MIB))
+        (self.tmp / "d" / ".DS_Store").write_bytes(b"x")
+        (self.tmp / "empty").write_bytes(b"")
+
+    def test_warm_makes_inputs_resident(self):
+        cache.warm([self.tmp / "d"])
+        self.assertGreaterEqual(cache.resident_fraction([self.tmp / "d"]), cache.WARM_MIN)
+        self.assertIsNone(cache.resident_fraction([self.tmp / "empty"]))
+
+    @unittest.skipUnless(can_drop_caches(), "cold runs need passwordless purge (bench/machines.md)")
+    def test_drop_evicts_inputs(self):
+        cache.warm([self.tmp / "d"])
+        method = cache.drop([self.tmp / "d"])
+        self.assertTrue(method)
+        self.assertLessEqual(cache.resident_fraction([self.tmp / "d"]), cache.COLD_MAX)
+
+
+class Scenarios(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.data = self.tmp / "data"
+        (self.data / "set").mkdir(parents=True)
+        payload = b"1\t2\n" * 250_000
+        (self.data / "set" / "edges.txt").write_bytes(payload)
+        saved = scenarios._lock
+        scenarios._lock = {"set/edges.txt": {"size": len(payload), "sha256": "0" * 64}}
+        self.addCleanup(setattr, scenarios, "_lock", saved)
+
+    def scenario(self, body: str, name: str = "s.toml") -> Path:
+        path = self.tmp / name
+        path.write_text(textwrap.dedent(body), encoding="utf-8")
+        return path
+
+    BASE = '''
+        description = "count"
+        system = "python"
+        suites = ["t"]
+        cache = ["warm"]
+        reps = 2
+        warmups = 0
+        command = ["{python}", "-c", "import json, os, sys; n = open(sys.argv[1], 'rb').read().count(10); print(n); json.dump({{'lines': n}}, open(os.environ['HOPGRAPH_BENCH_METRICS'], 'w'))", "{input.edges}"]
+        [inputs]
+        edges = "set/edges.txt"
+        [work]
+        bytes = ["edges"]
+        edges = 250000
+        [expect]
+        stdout_regex = "^250000$"
+    '''
+
+    def base(self) -> str:
+        return self.BASE.replace("{python}", sys.executable.replace("\\", "/"))
+
+    def test_validation_errors_name_the_problem(self):
+        for body, message in [
+            ('description = "x"\nsystem = "y"\nsuites = []\ncommand = ["true"]\ncache = ["hot"]\n', "`cache`"),
+            ('description = "x"\nsystem = "y"\nsuites = []\ncommand = ["true"]\ncache = ["warm"]\nbogus = 1\n', "unknown key"),
+            ('description = "x"\nsystem = "y"\nsuites = []\ncommand = ["true"]\ncache = ["warm"]\n[inputs]\ne = "not/pinned"\n', "not pinned"),
+            ('description = "x"\nsystem = "y"\nsuites = []\ncommand = ["true"]\ncache = ["warm"]\n[work]\nedges = "no-such-dataset"\n', "not a dataset"),
+        ]:
+            with self.subTest(message=message), self.assertRaisesRegex(scenarios.ScenarioError, message):
+                scenarios.load(self.scenario(body))
+
+    def test_run_records_measurements_work_and_reported_metrics(self):
+        s = scenarios.load(self.scenario(self.base()))
+        fields, reps = runner.run_mode(s, "warm", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
+        self.assertEqual(len(reps), 2)
+        self.assertEqual(fields["work"], {"bytes": 1_000_000, "edges": 250_000})
+        self.assertEqual(fields["inputs"]["edges"]["path"], "set/edges.txt")
+        for rep in reps:
+            self.assertEqual(rep["reported"], {"lines": 250000})
+            self.assertGreaterEqual(rep["inputs_resident"], cache.WARM_MIN)
+            self.assertAlmostEqual(rep["bytes_per_s"], 1_000_000 / rep["wall_s"])
+        summary = history.summarize(reps)
+        self.assertIn("reported.lines", summary)
+        self.assertEqual(summary["reported.lines"]["mad"], 0)
+        self.assertFalse((self.data / ".bench-scratch").exists())
+
+    def test_wrong_output_fails_the_run(self):
+        s = scenarios.load(self.scenario(self.base().replace("^250000$", "^999$")))
+        with self.assertRaisesRegex(runner.RunFailed, "does not match"):
+            runner.run_mode(s, "warm", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
+
+    def test_missing_or_resized_input_is_an_error(self):
+        s = scenarios.load(self.scenario(self.base()))
+        (self.data / "set" / "edges.txt").write_bytes(b"1\t2\n")
+        with self.assertRaisesRegex(scenarios.ScenarioError, "datasets.lock says"):
+            scenarios.resolve(s, self.data)
+
+    @unittest.skipUnless(can_drop_caches(), "cold runs need passwordless purge (bench/machines.md)")
+    def test_cold_run_starts_each_rep_uncached(self):
+        s = scenarios.load(self.scenario(self.base().replace('cache = ["warm"]', 'cache = ["cold"]')))
+        _, reps = runner.run_mode(s, "cold", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
+        self.assertTrue(all(r["inputs_resident"] <= cache.COLD_MAX for r in reps))
+
+    def test_every_committed_scenario_loads(self):
+        scenarios._lock = None
+        self.assertTrue(scenarios.load_all())
+
+
+class History(unittest.TestCase):
+    def test_derive_only_uses_complete_counters(self):
+        rep = {"wall_s": 2.0, "cycles": 1000, "instructions": 3000, "counters": {"complete": True}}
+        self.assertEqual(history.derive(rep, {"bytes": 100}),
+                         {"bytes_per_s": 50.0, "cycles_per_byte": 10.0, "instructions_per_byte": 30.0})
+        rep["counters"]["complete"] = False
+        self.assertEqual(history.derive(rep, {"edges": 10}), {"edges_per_s": 5.0})
+
+    def test_append_and_latest(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        for rid in ("20260101T000000Z-a-warm", "20260102T000000Z-a-warm"):
+            history.append({"run_id": rid, "machine": "m", "scenario": "a", "cache": "warm"}, "m", tmp)
+        self.assertEqual(history.latest(history.load(tmp))[("m", "a", "warm")]["run_id"], "20260102T000000Z-a-warm")
+
+
+class Targets(unittest.TestCase):
+    def test_targets_toml_matches_plan(self):
+        self.assertEqual(targets.sync_problems(targets.load(), targets.plan_rows()), [])
+
+    def test_every_target_scenario_exists(self):
+        known = set(scenarios.load_all())
+        for t in targets.load():
+            self.assertLessEqual(set(t.scenarios), known, t.scenario_text)
+
+    def test_evaluate_absolute_and_ratio_checks(self):
+        t = targets.Target("s", "d", "t", "n", scenarios=["x"], checks=[
+            {"metric": "wall_s", "max": 10}, {"metric": "wall_s", "max_ratio": 2, "baseline": "b"},
+        ])
+
+        def run(sid, wall):
+            return {"run_id": f"r-{sid}", "summary": {"wall_s": {"median": wall}}}
+
+        self.assertEqual(targets.evaluate(t, "m", {})[0][1], "no result")
+        self.assertEqual(targets.evaluate(t, "m", {("m", "x", "warm"): run("x", 5)})[0][1], "no result")
+        self.assertEqual(targets.evaluate(t, "m", {("m", "x", "warm"): run("x", 5), ("m", "b", "warm"): run("b", 3)})[0][1], "pass")
+        self.assertEqual(targets.evaluate(t, "m", {("m", "x", "warm"): run("x", 7), ("m", "b", "warm"): run("b", 3)})[0][1], "FAIL")
+        self.assertEqual(targets.evaluate(t, "m", {("m", "x", "warm"): run("x", 11), ("m", "b", "warm"): run("b", 10)})[0][1], "FAIL")
+
+
+class Recording(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.reg = {"id": "box", "hardware_model": "H", "os": {"name": "X", "version": "1"},
+                    "cpu": {"model": "C", "physical_cores": 8}, "memory_bytes": 16}
+        (self.tmp / "box.json").write_text(json.dumps(self.reg), encoding="utf-8")
+
+    def fp(self, **stable) -> dict:
+        return {"stable": {k: v for k, v in self.reg.items() if k != "id"} | stable}
+
+    def test_identify_matches_hardware_and_flags_os_changes(self):
+        self.assertEqual(runner.identify(self.fp(), self.tmp), ("box", None))
+        machine, stale = runner.identify(self.fp(os={"name": "X", "version": "2"}), self.tmp)
+        self.assertEqual(machine, "box")
+        self.assertIn("re-record", stale)
+        self.assertEqual(runner.identify(self.fp(memory_bytes=32), self.tmp), (None, None))
+
+    def test_blockers(self):
+        clean = {"dirty": False}
+        self.assertEqual(runner.recording_blockers({}, "box", None, [("PASS", "idle", "")], clean), [])
+        blockers = runner.recording_blockers({}, None, None, [("FAIL", "load", "wait")], {"dirty": True})
+        self.assertEqual(len(blockers), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
