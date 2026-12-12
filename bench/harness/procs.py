@@ -16,6 +16,7 @@ from __future__ import annotations
 __lazy_modules__ = ["pathlib", "shutil", "signal", "subprocess", "tempfile"]
 
 import ctypes
+import functools
 import os
 import shutil
 import signal
@@ -149,8 +150,13 @@ def _linux_status_kb(pid: int) -> tuple[int, int] | None:
     return fields["RssAnon"] + fields.get("RssShmem", 0), fields.get("VmHWM", 0)
 
 
+@functools.cache
 def perf_plan() -> tuple[list[str] | None, str]:
-    """The perf events to count on this Linux machine, or None and the reason counters are off."""
+    """The perf events to count on this Linux machine, or None and the reason counters are off.
+
+    perf refuses to run the workload at all when it can't count an event (a VM without a PMU),
+    so it is probed once with `true` before any measured command is wrapped in it.
+    """
     perf = shutil.which("perf")
     if perf is None:
         return None, "perf is not installed (linux-tools)"
@@ -160,10 +166,20 @@ def perf_plan() -> tuple[list[str] | None, str]:
     except OSError:
         return None, "perf_event_paranoid is unreadable"
     if paranoid <= 1:
-        return [perf, "cycles,instructions"], "user and kernel"
-    if paranoid == 2:
-        return [perf, "cycles:u,instructions:u"], "user only (perf_event_paranoid 2)"
-    return None, f"perf_event_paranoid is {paranoid}; counters need <= 2 (bench/machines.md)"
+        events, scope = "cycles,instructions", "user and kernel"
+    elif paranoid == 2:
+        events, scope = "cycles:u,instructions:u", "user only (perf_event_paranoid 2)"
+    else:
+        return None, f"perf_event_paranoid is {paranoid}; counters need <= 2 (bench/machines.md)"
+    probe = subprocess.run(
+        [perf, "stat", "-x", ",", "-e", events, "--", "true"],
+        capture_output=True, encoding="utf-8", errors="replace", check=False,
+    )
+    totals, problem = parse_perf_csv(probe.stderr)
+    if probe.returncode != 0 or problem or None in totals.values() or len(totals) < 2:
+        first = next((ln for ln in probe.stderr.splitlines() if ln.strip()), "no output")
+        return None, f"perf can't count here: {problem or first}"
+    return [perf, events], scope
 
 
 def parse_perf_csv(text: str) -> tuple[dict[str, int | None], str | None]:
