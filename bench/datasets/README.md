@@ -11,7 +11,7 @@ Scripted, checksummed acquisition of every benchmark dataset (M0-07, [#7](https:
 | ogbn-products | full | 2.4M | 61.9M | no | OGB raw CSV (zip) | 3 GB |
 | twitter-2010 | full | 41.7M | 1.47B | yes | SNAP edge list (gzip) | 6 GB |
 | com-Friendster | full | 65.6M | 1.81B | no | SNAP edge list (gzip) | 10 GB |
-| ogbn-papers100M | full | 111.1M | 1.62B | yes | OGB NumPy `.npz` (zip) → text edge list | 190 GB |
+| ogbn-papers100M | full | 111.1M | 1.62B | yes | OGB NumPy `.npz` (zip) → text edge list | 150 GB |
 
 LDBC counts are the Kùzu export's node and relationship rows (8 node and 23 relationship tables).
 

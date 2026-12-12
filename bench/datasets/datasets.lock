@@ -1,6 +1,10 @@
 {
   "about": "SHA-256 pins for bench/datasets/datasets.toml, written by `fetch --pin`.",
   "entries": {
+    "com-Friendster/com-friendster.ungraph.txt.gz": {
+      "size": 9371322431,
+      "sha256": "2efc60acf958220467b0bfc4ffcd2be9f46804dbfd9899e9796204d0ee41a5c6"
+    },
     "com-Orkut/com-orkut.ungraph.txt.gz": {
       "size": 447251958,
       "sha256": "f73e33fb685f411a10c952f2ba3ea788380b91a17bc636e38da1a23f6c6b2bc6"
@@ -33,9 +37,35 @@
       "size": 81979110,
       "tree_sha256": "c4e15269e6af5e828e9708d5a19247331f524b45bcd559d471683c2670e0778e"
     },
+    "ogbn-papers100M/edges.csv": {
+      "size": 29040975979,
+      "sha256": "3ac31b97e1bc77f2fdbfdfccf5bd869b7ee9a544e06c6dc1ac2b3dae3e2fa7f4"
+    },
+    "ogbn-papers100M/ogb": {
+      "files": 5,
+      "size": 59903157718,
+      "tree_sha256": "f7fd076c3bc0ea20b7c3aa229109e00afe11984aee119283b952499ad4e55e01"
+    },
+    "ogbn-papers100M/papers100M-bin.zip": {
+      "size": 60311227287,
+      "sha256": "ba0b0453af3808326cd1aa14e10c01fdc20a17dced9228b91dc5087020041596"
+    },
+    "ogbn-products/ogb": {
+      "files": 8,
+      "size": 1466016759,
+      "tree_sha256": "0b6f55bdee808566b192d2d073f85775dabeac54520d3c83f8cc7416ac2d259e"
+    },
+    "ogbn-products/products.zip": {
+      "size": 1480993786,
+      "sha256": "5ea0a112edaec2141c0a2a612dd4aed58df97ff3e1ab1a0ca8238f43cbbb50a8"
+    },
     "soc-LiveJournal1/soc-LiveJournal1.txt.gz": {
       "size": 259619239,
       "sha256": "d7bcd5a87b88c896c35fdb9611e804c3f4033c39b58c4c9ea3ba53c680d516d8"
+    },
+    "twitter-2010/twitter-2010.txt.gz": {
+      "size": 5501785223,
+      "sha256": "28096920aa5684262044b05f3b5e7874377d7df3a60cd7670e1feabe92f1238f"
     }
   }
 }

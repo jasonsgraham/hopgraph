@@ -23,7 +23,7 @@ $ bench/machines/machine check          # hygiene rules; exits 1 and prints the 
 
 - **CPU**: 8 physical x86-64 cores of one type, AMD Zen 4 (e.g. Ryzen 7 8845HS or 7840HS in a mini PC). Hybrid Intel parts are out: P/E scheduling adds variance the harness can't control. Zen 4 matches the secondary machine, so the "≤ 2× NetworKit on the secondary machine" targets compare the same microarchitecture.
 - **Memory**: exactly 16 GB, dual channel (2 × 8 GB DDR5 or soldered LPDDR5). The 16 GB limit must be physical, not only a cgroup cap: page cache and memory bandwidth behave differently on a 64 GB machine with a 16 GB cap.
-- **Storage**: a 2 TB NVMe PCIe 4.0 drive for `/data` (the `full` dataset tier needs about 220 GB, plus bundles and spill files), separate from the OS drive if the chassis has two slots.
+- **Storage**: a 2 TB NVMe PCIe 4.0 drive for `/data` (the `full` dataset tier needs about 170 GB, plus bundles and spill files), separate from the OS drive if the chassis has two slots.
 - **OS**: Ubuntu 24.04 LTS, GA kernel, no desktop environment.
 
 ### `secondary`: rent
