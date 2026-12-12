@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+"""Downloads, converts, and verifies the benchmark datasets in datasets.toml (M0-07).
+
+    fetch --list
+    fetch [--tier small|full] [--data-dir DIR] [--jobs N] [--pin] [DATASET ...]
+
+Every download and every step output is checked against datasets.lock; an existing file is
+re-verified rather than trusted. A path missing from the lock is an error unless --pin is given,
+which records it. A mismatch is always an error: delete the lock entry to re-pin on purpose.
+
+Downloads use parallel HTTP range requests (SNAP limits each connection to about 1 MB/s) and
+resume after interruption. Standard library only, Python 3.11+, except the kuzu-ldbc step, which
+needs kuzu==0.11.3 from bench/datasets/requirements.txt.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import concurrent.futures
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+import urllib.error
+import urllib.request
+import zipfile
+from array import array
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MANIFEST = HERE / "datasets.toml"
+LOCK = HERE / "datasets.lock"
+DEFAULT_DATA_DIR = Path(os.environ.get("HOPGRAPH_DATA", HERE.parent / "data"))
+USER_AGENT = "hopgraph-bench-fetch/1"
+CHUNK = 32 * 2**20
+RETRIES = 8
+
+
+class FetchError(Exception):
+    pass
+
+
+def log(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------------------------------------
+# Hashing
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(8 * 2**20):
+            h.update(block)
+    return h.hexdigest()
+
+
+def digest(path: Path) -> dict:
+    """Lock entry for a file (size, sha256) or a directory (files, tree sha256)."""
+    if path.is_file():
+        return {"size": path.stat().st_size, "sha256": file_sha256(path)}
+    files = sorted(p for p in path.rglob("*") if p.is_file())
+    tree = hashlib.sha256()
+    for p in files:
+        tree.update(f"{p.relative_to(path).as_posix()}\0{file_sha256(p)}\n".encode())
+    return {"files": len(files), "size": sum(p.stat().st_size for p in files), "tree_sha256": tree.hexdigest()}
+
+
+class Lock:
+    def __init__(self, path: Path, pin: bool):
+        self.path, self.pin = path, pin
+        self.entries: dict = json.loads(path.read_text())["entries"] if path.exists() else {}
+
+    def check(self, rel: str, path: Path) -> None:
+        actual = digest(path)
+        expected = self.entries.get(rel)
+        if expected is None:
+            if not self.pin:
+                raise FetchError(f"{rel} is not pinned in {self.path.name}; rerun with --pin to record {actual}")
+            self.entries[rel] = actual
+            self.save()
+            log(f"pinned   {rel}")
+        elif expected != actual:
+            raise FetchError(f"{rel} does not match {self.path.name}:\n  expected {expected}\n  actual   {actual}")
+        else:
+            log(f"verified {rel}")
+
+    def save(self) -> None:
+        body = {
+            "about": "SHA-256 pins for bench/datasets/datasets.toml, written by `fetch --pin`.",
+            "entries": dict(sorted(self.entries.items())),
+        }
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(body, indent=2) + "\n")
+        tmp.replace(self.path)
+
+
+# ---------------------------------------------------------------------------------------------
+# Downloading
+
+
+def request(url: str, start: int | None = None, end: int | None = None):
+    headers = {"User-Agent": USER_AGENT}
+    if start is not None:
+        headers["Range"] = f"bytes={start}-{end}"
+    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60)
+
+
+def retry(what: str, fn):
+    """Retries transient failures with exponential backoff; client errors (4xx but 429) fail at once."""
+    for attempt in range(RETRIES):
+        try:
+            return fn()
+        except (OSError, FetchError) as e:  # URLError and HTTPError are OSErrors
+            client_error = isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code != 429
+            if client_error or attempt == RETRIES - 1:
+                raise FetchError(f"{what}: {e}") from e
+            delay = min(2**attempt, 60)
+            log(f"retry    {what} in {delay}s: {e}")
+            time.sleep(delay)
+
+
+class Progress:
+    def __init__(self, name: str, total: int, done: int):
+        self.name, self.total, self.done = name, total, done
+        self.start_done, self.start, self.last = done, time.monotonic(), 0.0
+        self.lock = threading.Lock()
+
+    def add(self, n: int) -> None:
+        with self.lock:
+            self.done += n
+            now = time.monotonic()
+            if now - self.last >= 10 or self.done == self.total:
+                self.last = now
+                rate = (self.done - self.start_done) / max(now - self.start, 1e-9)
+                eta = (self.total - self.done) / rate if rate else float("inf")
+                log(f"download {self.name}: {self.done / 2**30:.2f}/{self.total / 2**30:.2f} GiB, "
+                    f"{rate / 2**20:.1f} MiB/s, ETA {eta / 60:.0f} min")
+
+
+def download(url: str, dest: Path, size: int, jobs: int, chunk: int = CHUNK) -> None:
+    """Downloads url to dest with parallel range requests, resuming from dest.part."""
+    part = dest.with_name(dest.name + ".part")
+    done_log = dest.with_name(dest.name + ".part.chunks")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    chunks = [(i, i * chunk, min((i + 1) * chunk, size) - 1) for i in range((size + chunk - 1) // chunk)]
+    done: set[int] = set()
+    if part.exists() and part.stat().st_size == size and done_log.exists():
+        done = {int(x) for x in done_log.read_text().split()}
+    else:
+        part.unlink(missing_ok=True)
+        done_log.unlink(missing_ok=True)
+
+    if len(chunks) > 1 and not done and not supports_ranges(url):
+        log(f"download {dest.name}: server ignores range requests; using one connection")
+        chunks = [(0, 0, size - 1)]
+
+    with open(part, "ab") as f:
+        f.truncate(size)
+    progress = Progress(dest.name, size, sum(e - s + 1 for i, s, e in chunks if i in done))
+    log_lock = threading.Lock()
+    fd = os.open(part, os.O_WRONLY)
+    try:
+        def fetch_chunk(i: int, start: int, end: int) -> None:
+            def attempt():
+                ranged = len(chunks) > 1
+                with request(url, start if ranged else None, end if ranged else None) as resp:
+                    if ranged and resp.status != 206:
+                        raise FetchError(f"expected HTTP 206 for a range request, got {resp.status}")
+                    offset = start
+                    while block := resp.read(2**20):
+                        if offset + len(block) > end + 1:
+                            raise FetchError("server sent more bytes than requested")
+                        os.pwrite(fd, block, offset)
+                        offset += len(block)
+                    if offset != end + 1:
+                        raise FetchError(f"short read: {offset - start} of {end - start + 1} bytes")
+            retry(f"{dest.name} bytes {start}-{end}", attempt)
+            progress.add(end - start + 1)
+            with log_lock, open(done_log, "a") as dl:
+                dl.write(f"{i}\n")
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+            futures = [pool.submit(fetch_chunk, *c) for c in chunks if c[0] not in done]
+            for fut in concurrent.futures.as_completed(futures):
+                fut.result()
+    finally:
+        os.close(fd)
+    part.replace(dest)
+    done_log.unlink(missing_ok=True)
+
+
+def supports_ranges(url: str) -> bool:
+    try:
+        with request(url, 0, 0) as resp:
+            return resp.status == 206
+    except urllib.error.HTTPError:
+        return False
+
+
+# ---------------------------------------------------------------------------------------------
+# Steps
+
+
+def step_unzip(data: Path, step: dict, _jobs: int) -> None:
+    out = data / step["output"]
+    tmp = staging(out)
+    with zipfile.ZipFile(data / step["input"]) as z:
+        for info in z.infolist():
+            if info.is_dir() or not info.filename.startswith(tuple(step["members"])):
+                continue
+            target = tmp / info.filename.removeprefix(step.get("strip", ""))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(info) as src, open(target, "wb") as dst:  # zipfile checks each member's CRC-32
+                shutil.copyfileobj(src, dst, 8 * 2**20)
+    tmp.replace(out)
+
+
+def step_untar(data: Path, step: dict, _jobs: int) -> None:
+    out = data / step["output"]
+    tmp = staging(out)
+    subprocess.run(["tar", "-xf", str(data / step["input"]), "-C", str(tmp)], check=True)
+    tmp.replace(out)
+
+
+NPY_TYPES = {"i1": "b", "u1": "B", "i2": "h", "u2": "H", "i4": "i", "u4": "I", "i8": "q", "u8": "Q"}
+
+
+def read_npy_header(f) -> tuple[str, bool, tuple[int, ...], int]:
+    """Parses a .npy header; returns (descr, fortran_order, shape, header_bytes)."""
+    magic = f.read(8)
+    if magic[:6] != b"\x93NUMPY":
+        raise FetchError("not a .npy array")
+    len_size = 2 if magic[6] == 1 else 4
+    header_len = int.from_bytes(f.read(len_size), "little")
+    header = ast.literal_eval(f.read(header_len).decode("latin1"))
+    return header["descr"], header["fortran_order"], tuple(header["shape"]), 8 + len_size + header_len
+
+
+def npz_edges(npz: Path, name: str, out: Path, batch: int = 1 << 20) -> int:
+    """Writes a 2xE or Ex2 integer array from an .npz as "src,dst" lines. Returns the edge count."""
+    with zipfile.ZipFile(npz) as z:
+        member = f"{name}.npy"
+        with z.open(member) as f:
+            descr, fortran, shape, offset = read_npy_header(f)
+        if descr[0] not in "<|" or descr[1:] not in NPY_TYPES:
+            raise FetchError(f"{member}: unsupported dtype {descr!r}; expected little-endian integers")
+        code, width = NPY_TYPES[descr[1:]], int(descr[2:])
+        if len(shape) != 2 or 2 not in shape:
+            raise FetchError(f"{member}: shape {shape} is not 2xE or Ex2")
+        # "Planar" memory stores all sources, then all targets; otherwise (src, dst) pairs
+        # interleave. A 2x2 array is read as 2xE, the PyG/OGB edge_index convention.
+        if shape[0] == 2:
+            edges, planar = shape[1], not fortran
+        else:
+            edges, planar = shape[0], fortran
+        tmp = out.with_name(out.name + ".tmp")
+        with open(tmp, "w", buffering=16 * 2**20) as dst:
+            if planar:
+                with z.open(member) as srcs, z.open(member) as dsts:
+                    skip(srcs, offset)
+                    skip(dsts, offset + edges * width)
+                    for first in range(0, edges, batch):
+                        n = min(batch, edges - first)
+                        a, b = array(code), array(code)
+                        a.frombytes(read_exact(srcs, n * width))
+                        b.frombytes(read_exact(dsts, n * width))
+                        write_pairs(dst, a, b, sys.byteorder)
+            else:
+                with z.open(member) as pairs:
+                    skip(pairs, offset)
+                    for first in range(0, edges, batch):
+                        n = min(batch, edges - first)
+                        a = array(code)
+                        a.frombytes(read_exact(pairs, 2 * n * width))
+                        write_pairs(dst, a[0::2], a[1::2], sys.byteorder)
+        tmp.replace(out)
+        return edges
+
+
+def skip(f, n: int) -> None:
+    """Advances a zip member stream by reading. ZipExtFile.seek with two open handles on one
+    stored member raises EOFError (CPython 3.12), and for deflated members it reads anyway."""
+    while n:
+        n -= len(read_exact(f, min(n, 16 * 2**20)))
+
+
+def read_exact(f, n: int) -> bytes:
+    data = f.read(n)
+    if len(data) != n:
+        raise FetchError(f"truncated array: wanted {n} bytes, got {len(data)}")
+    return data
+
+
+def write_pairs(dst, a: array, b: array, byteorder: str) -> None:
+    if byteorder == "big":
+        a.byteswap()
+        b.byteswap()
+    dst.write("".join(map("{},{}\n".format, a, b)))
+
+
+def step_npz_edges(data: Path, step: dict, _jobs: int) -> None:
+    n = npz_edges(data / step["input"], step["array"], data / step["output"])
+    log(f"wrote    {step['output']}: {n:,} edges")
+
+
+def step_kuzu_ldbc(data: Path, step: dict, _jobs: int) -> None:
+    try:
+        import kuzu
+    except ImportError:
+        raise FetchError(
+            "the kuzu-ldbc step needs kuzu==0.11.3: python3 -m venv bench/.venv && "
+            "bench/.venv/bin/pip install --require-hashes -r bench/datasets/requirements.txt, "
+            "then run fetch with bench/.venv/bin/python"
+        ) from None
+    if kuzu.__version__ != "0.11.3":
+        raise FetchError(f"kuzu {kuzu.__version__} is installed; the export is pinned to 0.11.3")
+    csv_dir = (data / step["input"]).resolve()
+    outputs = [data / step["output"], data / step["output_csv"]]
+    work = staging(data / (step["output"] + ".kuzu-db"))
+    # One thread keeps loading and export order deterministic, so the export can be pinned.
+    db = kuzu.Database(str(work / "db"), max_num_threads=1)
+    conn = kuzu.Connection(db, num_threads=1)
+    script = (HERE / "kuzu-ldbc-sf1.cypher").read_text().replace("$DATA", csv_dir.as_posix())
+    code = "\n".join(ln for ln in script.splitlines() if not ln.lstrip().startswith("//"))
+    for statement in filter(None, (s.strip() for s in code.split(";"))):
+        conn.execute(statement)
+    for out, options in zip(outputs, ('(format="parquet")', '(format="csv", header=true)')):
+        shutil.rmtree(out, ignore_errors=True)
+        conn.execute(f"EXPORT DATABASE '{out.resolve().as_posix()}' {options}")
+    conn.close()
+    db.close()
+    shutil.rmtree(work)
+
+
+def staging(out: Path) -> Path:
+    """An empty temporary directory next to out, so the final rename is atomic."""
+    tmp = out.with_name(out.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    if out.exists():
+        shutil.rmtree(out) if out.is_dir() else out.unlink()
+    tmp.mkdir(parents=True)
+    return tmp
+
+
+STEPS = {"unzip": step_unzip, "untar": step_untar, "npz-edges": step_npz_edges, "kuzu-ldbc": step_kuzu_ldbc}
+
+
+def step_outputs(step: dict) -> list[str]:
+    return [step[k] for k in ("output", "output_csv") if k in step]
+
+
+# ---------------------------------------------------------------------------------------------
+
+
+def fetch_dataset(ds: dict, data: Path, lock: Lock, jobs: int) -> None:
+    log(f"== {ds['name']}")
+    missing = [d for d in ds.get("download", []) if not (data / d["path"]).exists()]
+    need = sum(d["size"] for d in missing)
+    if missing and need > shutil.disk_usage(existing(data)).free:
+        raise FetchError(f"{ds['name']}: {need / 2**30:.1f} GiB to download, "
+                         f"{shutil.disk_usage(existing(data)).free / 2**30:.1f} GiB free in {data}")
+    for d in ds.get("download", []):
+        path = data / d["path"]
+        if not path.exists():
+            download(d["url"], path, d["size"], jobs)
+        elif path.stat().st_size != d["size"]:
+            raise FetchError(f"{d['path']} is {path.stat().st_size} bytes, manifest says {d['size']}; delete it to refetch")
+        lock.check(d["path"], path)
+    for step in ds.get("step", []):
+        outs = step_outputs(step)
+        if not all((data / o).exists() for o in outs):
+            log(f"step     {step['op']} -> {', '.join(outs)}")
+            STEPS[step["op"]](data, step, jobs)
+        for o in outs:
+            lock.check(o, data / o)
+
+
+def existing(path: Path) -> Path:
+    path = path.resolve()
+    while not path.exists():
+        path = path.parent
+    return path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("datasets", nargs="*", help="dataset names (default: all in the tier)")
+    parser.add_argument("--tier", choices=("small", "full"), default="small")
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--jobs", type=int, default=8, help="parallel connections per download")
+    parser.add_argument("--pin", action="store_true", help="record checksums of unpinned paths")
+    parser.add_argument("--list", action="store_true", help="list datasets and pin status")
+    args = parser.parse_args()
+
+    manifest = tomllib.loads(MANIFEST.read_text())["dataset"]
+    lock = Lock(LOCK, args.pin)
+    if args.list:
+        for ds in manifest:
+            paths = [d["path"] for d in ds.get("download", [])] + [o for s in ds.get("step", []) for o in step_outputs(s)]
+            pinned = sum(p in lock.entries for p in paths)
+            print(f"{ds['name']:18} {ds['tier']:6} {ds['disk_gb']:>6} GB  {pinned}/{len(paths)} pinned")
+        return
+    names = {ds["name"] for ds in manifest}
+    if unknown := set(args.datasets) - names:
+        sys.exit(f"fetch: unknown dataset(s) {sorted(unknown)}; see --list")
+    if args.datasets:
+        selected = [ds for ds in manifest if ds["name"] in args.datasets]
+    else:
+        selected = [ds for ds in manifest if args.tier == "full" or ds["tier"] == "small"]
+    try:
+        for ds in selected:
+            fetch_dataset(ds, args.data_dir, lock, args.jobs)
+    except FetchError as e:
+        sys.exit(f"fetch: {e}")
+    log(f"ok: {len(selected)} dataset(s) in {args.data_dir}")
+
+
+if __name__ == "__main__":
+    main()

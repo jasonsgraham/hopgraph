@@ -1,0 +1,41 @@
+{
+  "about": "SHA-256 pins for bench/datasets/datasets.toml, written by `fetch --pin`.",
+  "entries": {
+    "com-Orkut/com-orkut.ungraph.txt.gz": {
+      "size": 447251958,
+      "sha256": "f73e33fb685f411a10c952f2ba3ea788380b91a17bc636e38da1a23f6c6b2bc6"
+    },
+    "ldbc-snb-sf1/csv-basic": {
+      "files": 73,
+      "size": 1057104789,
+      "tree_sha256": "972691ff27113cd43f04eda1808daa7f6b1a8f9d745d4f4a679b7f92fa532912"
+    },
+    "ldbc-snb-sf1/kuzu-export-csv": {
+      "files": 34,
+      "size": 747389145,
+      "tree_sha256": "99af25205e3721d7c535610bc32953c80588d101a34f8449609502da52993c4d"
+    },
+    "ldbc-snb-sf1/kuzu-export-parquet": {
+      "files": 34,
+      "size": 219814397,
+      "tree_sha256": "43e77f71adc1b9beedd8961ecf8c6cfe30304a5ed4ea554a81d06292cecdeb15"
+    },
+    "ldbc-snb-sf1/social_network-sf1-CsvBasic-LongDateFormatter.tar.zst": {
+      "size": 230446796,
+      "sha256": "3c34eca7f8e8632d5f3bf95921d3adc9cf0dce080acd6a94e3d2624ab704eb63"
+    },
+    "ogbn-arxiv/arxiv.zip": {
+      "size": 83058288,
+      "sha256": "49f85c801589ecdcc52cfaca99693aaea7b8af16a9ac3f41dd85a5f3193fe276"
+    },
+    "ogbn-arxiv/ogb": {
+      "files": 9,
+      "size": 81979110,
+      "tree_sha256": "c4e15269e6af5e828e9708d5a19247331f524b45bcd559d471683c2670e0778e"
+    },
+    "soc-LiveJournal1/soc-LiveJournal1.txt.gz": {
+      "size": 259619239,
+      "sha256": "d7bcd5a87b88c896c35fdb9611e804c3f4033c39b58c4c9ea3ba53c680d516d8"
+    }
+  }
+}
