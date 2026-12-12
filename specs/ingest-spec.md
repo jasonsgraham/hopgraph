@@ -931,7 +931,7 @@ The full translation of the SF1 export has 8 node and 23 relationship inputs (3,
 
 1. **Half-precision features** (ING, STOR): should `float16` feature columns be supported natively (Arrow `HalfFloat`), or converted to `float32` on import? Architecture §1.4D lists float32, float64, and integers only. Decide in M2.
 2. **Sniffer sample sizes and thresholds** (ING): the sample, the 5% dictionary threshold, the 8-column feature-packing threshold, and the 95% reciprocity hint are provisional until M1 runs the sniffer on the corpus (M0-16).
-3. **Fingerprint definition** (STOR): `resolved_files[].fingerprint` is defined by the bundle-format spec (M0-12), which must make it cheap for 25 GB text inputs and safe against in-place edits.
+3. **Fingerprint strength** (STOR): `resolved_files[].fingerprint` uses the sampled XXH3-128 fingerprint defined in [bundle-format.md](bundle-format.md#attached-files), which misses rare in-place edits that keep size, `mtime`, and the first and last MiB. `rebuild` relies on it to detect changed inputs; decide in M1 whether `rebuild --full` hashes whole inputs.
 4. **Weighted adjacency lists** (ING): `1 2:0.5 5:1.0` is a common variant; support it, or require `edges`? Not in architecture §2.1; decide before M1 locks the adjacency reader.
 5. **Logical ID types** (ING): architecture §1.2 mentions UUIDs; this spec stores them as `string`. A 16-byte `uuid` ID type would halve dictionary size; decide in M1.
 
