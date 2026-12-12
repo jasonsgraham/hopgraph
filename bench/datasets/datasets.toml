@@ -153,7 +153,7 @@ directed = true
 nodes = 111_059_956
 edges = 1_615_685_872
 disk_gb = 190
-format = "OGB binary: ogb/raw/data.npz (edge_index, node_feat float16 x128, node_year), node-label.npz; splits in ogb/split/; edges.csv is edge_index as text"
+format = "OGB binary: ogb/raw/data.npz (edge_index, node_feat 128-dim, node_year), node-label.npz; splits in ogb/split/; edges.csv is edge_index as text"
 
 [[dataset.download]]
 path = "ogbn-papers100M/papers100M-bin.zip"

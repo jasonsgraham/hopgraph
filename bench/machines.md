@@ -2,11 +2,13 @@
 
 The machines that measure HopGraph against [Performance Targets](../PLAN.md#performance-targets) (M0-06, [#6](https://github.com/jasonsgraham/hopgraph/issues/6)). HopGraph itself is always measured on a 16 GB reference machine; the secondary machine only runs baselines that need more memory.
 
+**Current plan (Dec 2026)**: no hardware is bought or rented until HopGraph has a working database. Until then `ref-mac` is the only machine: all development, testing, and measurement happen there, with the datasets on an external drive. M0 work that needs `ref-linux` or `secondary` (Linux hardware counters, the self-hosted regression gate, 64 GB baselines) waits for them, and results from `ref-mac` are labelled as such.
+
 | ID | Role | Status | Hardware | OS |
 | :--- | :--- | :--- | :--- | :--- |
-| `ref-linux` | Primary reference: performance targets, hardware counters, the CI regression gate (M0-18) | To buy | x86-64, 8 Zen 4 cores, 16 GB, NVMe (spec below) | Ubuntu 24.04 LTS |
+| `ref-linux` | Primary reference: performance targets, hardware counters, the CI regression gate (M0-18) | Deferred | x86-64, 8 Zen 4 cores, 16 GB, NVMe (spec below) | Ubuntu 24.04 LTS |
 | `ref-mac` | macOS reference: targets on typical data-science hardware | In service | MacBook Pro Mac14,7, Apple M2 (4 performance + 4 efficiency cores), 16 GB, 1 TB internal SSD ([`ref-mac.json`](machines/ref-mac.json)) | macOS 26.7.1 (25G241) |
-| `secondary` | Baselines that need 64 GB: NetworKit, GAPBS, and GDS on graphs that don't fit in 16 GB (M0-31, M0-33) | To rent | Hetzner AX42: AMD Ryzen 7 PRO 8700GE (8 Zen 4 cores), 64 GB DDR5 ECC, 2 × 512 GB NVMe | Ubuntu 24.04 LTS |
+| `secondary` | Baselines that need 64 GB: NetworKit, GAPBS, and GDS on graphs that don't fit in 16 GB (M0-31, M0-33) | Deferred | Hetzner AX42: AMD Ryzen 7 PRO 8700GE (8 Zen 4 cores), 64 GB DDR5 ECC, 2 × 512 GB NVMe | Ubuntu 24.04 LTS |
 
 Each machine's exact specification is its fingerprint, committed as `bench/machines/<id>.json` when the machine enters service and re-recorded when hardware, OS, or firmware changes. The harness (M0-15) stores a full fingerprint, including the current state, with every result.
 
@@ -30,7 +32,7 @@ A Hetzner AX42 dedicated server (about €97/month plus setup, Nov 2026), rented
 
 ### `ref-mac`: this development Mac
 
-It has 22 GB free, so it keeps only the `small` dataset tier and never runs the 1B+ edge graphs from its internal drive. Its 4 + 4 core split means 8-thread results are not comparable to `ref-linux`; targets are reported per machine.
+Its internal drive has little free space, so `HOPGRAPH_DATA` points at an external drive (about 2 TB) for the `full` dataset tier, bundles, and spill files. The fingerprint records the data volume's device and bus protocol (`storage` in `machine fingerprint`), because the drive bounds cold-cache and spill numbers. Its 4 + 4 core split means 8-thread results are not comparable to `ref-linux`; targets are reported per machine.
 
 ## Hygiene
 

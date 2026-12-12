@@ -36,7 +36,7 @@ Data goes to `$HOPGRAPH_DATA` (default `bench/data/`, which is not committed). E
 
 A path missing from `datasets.lock` is an error unless `--pin` is given, which records it. A checksum mismatch is always an error; to accept a changed upstream file deliberately, delete its lock entry and rerun with `--pin`, and say why in the commit.
 
-The small tier is pinned. The full-tier files are pinned by size in `datasets.toml` and get their SHA-256 pins on their first fetch on a benchmark machine, committed from there. The Kùzu export pins come from macOS arm64; if Linux produces different bytes, the first Linux fetch reports the mismatch.
+The small tier is pinned. The full-tier files are pinned by size in `datasets.toml` and get their SHA-256 pins on their first fetch, on `ref-mac` with `HOPGRAPH_DATA` on its external drive (bench/machines.md), committed from there. The Kùzu export pins come from macOS arm64; if Linux produces different bytes, the first Linux fetch reports the mismatch.
 
 ## Tests
 
