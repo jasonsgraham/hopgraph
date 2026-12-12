@@ -5,7 +5,7 @@
 # directory: $HOPGRAPH_DATA, default bench/data/.
 #
 # Tiers: `small` fits any development machine (about 1 GB downloaded, 3 GB on disk); `full` adds
-# the 1B+ edge graphs and needs about 220 GB, so it runs on the benchmark machines
+# the 1B+ edge graphs and needs about 170 GB (159 GiB measured), so it runs on the benchmark machines
 # (bench/machines.md).
 #
 # Steps:
@@ -152,7 +152,7 @@ homepage = "https://ogb.stanford.edu/docs/nodeprop/#ogbn-papers100M"
 directed = true
 nodes = 111_059_956
 edges = 1_615_685_872
-disk_gb = 190
+disk_gb = 150
 format = "OGB binary: ogb/raw/data.npz (edge_index, node_feat 128-dim, node_year), node-label.npz; splits in ogb/split/; edges.csv is edge_index as text"
 
 [[dataset.download]]
