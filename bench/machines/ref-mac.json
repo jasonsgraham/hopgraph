@@ -31,6 +31,12 @@
   },
   "toolchain": {
     "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
-    "python": "3.12.2"
+    "python": {
+      "version": "3.12.2",
+      "implementation": "CPython",
+      "free_threaded_build": false,
+      "gil_enabled": true,
+      "jit_enabled": false
+    }
   }
 }

@@ -10,6 +10,8 @@ Standard library only; Python 3.11+.
 
 from __future__ import annotations
 
+__lazy_modules__ = ["argparse", "datetime", "glob", "json", "platform", "plistlib", "re", "shutil", "subprocess", "sysconfig"]
+
 import argparse
 import datetime
 import glob
@@ -21,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -30,7 +33,7 @@ DEFAULT_DATA_DIR = Path(os.environ.get("HOPGRAPH_DATA", REPO / "bench" / "data")
 def run(*cmd: str) -> str | None:
     """Runs a command and returns stdout, or None if it is missing or fails."""
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
     return out.stdout if out.returncode == 0 else None
@@ -38,7 +41,7 @@ def run(*cmd: str) -> str | None:
 
 def read(path: str) -> str | None:
     try:
-        return Path(path).read_text().strip()
+        return Path(path).read_text(encoding="utf-8").strip()
     except OSError:
         return None
 
@@ -215,6 +218,18 @@ def linux_storage(data_dir: Path) -> dict:
 # ---------------------------------------------------------------------------------------------
 
 
+def python_runtime() -> dict:
+    """The interpreter's version and build: Python-level timings compare only between equal runtimes."""
+    jit = getattr(sys, "_jit", None)
+    return {
+        "version": platform.python_version(),
+        "implementation": platform.python_implementation(),
+        "free_threaded_build": bool(sysconfig.get_config_var("Py_GIL_DISABLED")),
+        "gil_enabled": getattr(sys, "_is_gil_enabled", lambda: True)(),
+        "jit_enabled": bool(jit.is_enabled()) if jit is not None and hasattr(jit, "is_enabled") else False,
+    }
+
+
 def fingerprint(data_dir: Path) -> dict:
     system = platform.system()
     if system == "Darwin":
@@ -233,7 +248,7 @@ def fingerprint(data_dir: Path) -> dict:
         "taken_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
         "stable": stable,
         "state": state,
-        "toolchain": {"rustc": rustc.strip() if rustc else None, "python": platform.python_version()},
+        "toolchain": {"rustc": rustc.strip() if rustc else None, "python": python_runtime()},
     }
 
 

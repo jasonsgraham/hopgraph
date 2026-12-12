@@ -6,6 +6,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+/.python/
 .mypy_cache/
 .pytest_cache/
 /python/**/dist/

@@ -15,8 +15,12 @@ needs kuzu==0.11.3 from bench/datasets/requirements.txt.
 
 from __future__ import annotations
 
+__lazy_modules__ = [
+    "argparse", "concurrent.futures", "edgelist", "hashlib", "json", "shutil", "subprocess", "tarfile",
+    "threading", "tomllib", "urllib.error", "urllib.request", "zipfile",
+]
+
 import argparse
-import ast
 import concurrent.futures
 import hashlib
 import json
@@ -24,14 +28,16 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import tomllib
 import urllib.error
 import urllib.request
 import zipfile
-from array import array
 from pathlib import Path
+
+import edgelist  # bench/datasets/edgelist.py, importable because the script's directory is on sys.path
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "datasets.toml"
@@ -77,7 +83,7 @@ def digest(path: Path) -> dict:
 class Lock:
     def __init__(self, path: Path, pin: bool):
         self.path, self.pin = path, pin
-        self.entries: dict = json.loads(path.read_text())["entries"] if path.exists() else {}
+        self.entries: dict = json.loads(path.read_text(encoding="utf-8"))["entries"] if path.exists() else {}
 
     def check(self, rel: str, path: Path) -> None:
         actual = digest(path)
@@ -99,7 +105,7 @@ class Lock:
             "entries": dict(sorted(self.entries.items())),
         }
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(body, indent=2) + "\n")
+        tmp.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8", newline="\n")
         tmp.replace(self.path)
 
 
@@ -154,7 +160,7 @@ def download(url: str, dest: Path, size: int, jobs: int, chunk: int = CHUNK) -> 
     chunks = [(i, i * chunk, min((i + 1) * chunk, size) - 1) for i in range((size + chunk - 1) // chunk)]
     done: set[int] = set()
     if part.exists() and part.stat().st_size == size and done_log.exists():
-        done = {int(x) for x in done_log.read_text().split()}
+        done = {int(x) for x in done_log.read_text(encoding="utf-8").split()}
     else:
         part.unlink(missing_ok=True)
         done_log.unlink(missing_ok=True)
@@ -185,7 +191,7 @@ def download(url: str, dest: Path, size: int, jobs: int, chunk: int = CHUNK) -> 
                         raise FetchError(f"short read: {offset - start} of {end - start + 1} bytes")
             retry(f"{dest.name} bytes {start}-{end}", attempt)
             progress.add(end - start + 1)
-            with log_lock, open(done_log, "a") as dl:
+            with log_lock, open(done_log, "a", encoding="utf-8") as dl:
                 dl.write(f"{i}\n")
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
@@ -227,88 +233,27 @@ def step_unzip(data: Path, step: dict, _jobs: int) -> None:
 def step_untar(data: Path, step: dict, _jobs: int) -> None:
     out = data / step["output"]
     tmp = staging(out)
-    subprocess.run(["tar", "-xf", str(data / step["input"]), "-C", str(tmp)], check=True)
+    archive = data / step["input"]
+    try:
+        # tarfile reads .tar.zst natively from Python 3.14 (PEP 784), when built with zstd.
+        with tarfile.open(archive) as tar:
+            if hasattr(tarfile, "data_filter"):
+                tar.extractall(tmp, filter="data")
+            else:
+                tar.extractall(tmp)
+    except tarfile.CompressionError:
+        log(f"step     untar: this Python can't decompress {archive.name}; using the system tar")
+        shutil.rmtree(tmp)
+        tmp.mkdir()
+        subprocess.run(["tar", "-xf", str(archive), "-C", str(tmp)], check=True)
     tmp.replace(out)
 
 
-NPY_TYPES = {"i1": "b", "u1": "B", "i2": "h", "u2": "H", "i4": "i", "u4": "I", "i8": "q", "u8": "Q"}
-
-
-def read_npy_header(f) -> tuple[str, bool, tuple[int, ...], int]:
-    """Parses a .npy header; returns (descr, fortran_order, shape, header_bytes)."""
-    magic = f.read(8)
-    if magic[:6] != b"\x93NUMPY":
-        raise FetchError("not a .npy array")
-    len_size = 2 if magic[6] == 1 else 4
-    header_len = int.from_bytes(f.read(len_size), "little")
-    header = ast.literal_eval(f.read(header_len).decode("latin1"))
-    return header["descr"], header["fortran_order"], tuple(header["shape"]), 8 + len_size + header_len
-
-
-def npz_edges(npz: Path, name: str, out: Path, batch: int = 1 << 20) -> int:
-    """Writes a 2xE or Ex2 integer array from an .npz as "src,dst" lines. Returns the edge count."""
-    with zipfile.ZipFile(npz) as z:
-        member = f"{name}.npy"
-        with z.open(member) as f:
-            descr, fortran, shape, offset = read_npy_header(f)
-        if descr[0] not in "<|" or descr[1:] not in NPY_TYPES:
-            raise FetchError(f"{member}: unsupported dtype {descr!r}; expected little-endian integers")
-        code, width = NPY_TYPES[descr[1:]], int(descr[2:])
-        if len(shape) != 2 or 2 not in shape:
-            raise FetchError(f"{member}: shape {shape} is not 2xE or Ex2")
-        # "Planar" memory stores all sources, then all targets; otherwise (src, dst) pairs
-        # interleave. A 2x2 array is read as 2xE, the PyG/OGB edge_index convention.
-        if shape[0] == 2:
-            edges, planar = shape[1], not fortran
-        else:
-            edges, planar = shape[0], fortran
-        tmp = out.with_name(out.name + ".tmp")
-        with open(tmp, "w", buffering=16 * 2**20) as dst:
-            if planar:
-                with z.open(member) as srcs, z.open(member) as dsts:
-                    skip(srcs, offset)
-                    skip(dsts, offset + edges * width)
-                    for first in range(0, edges, batch):
-                        n = min(batch, edges - first)
-                        a, b = array(code), array(code)
-                        a.frombytes(read_exact(srcs, n * width))
-                        b.frombytes(read_exact(dsts, n * width))
-                        write_pairs(dst, a, b, sys.byteorder)
-            else:
-                with z.open(member) as pairs:
-                    skip(pairs, offset)
-                    for first in range(0, edges, batch):
-                        n = min(batch, edges - first)
-                        a = array(code)
-                        a.frombytes(read_exact(pairs, 2 * n * width))
-                        write_pairs(dst, a[0::2], a[1::2], sys.byteorder)
-        tmp.replace(out)
-        return edges
-
-
-def skip(f, n: int) -> None:
-    """Advances a zip member stream by reading. ZipExtFile.seek with two open handles on one
-    stored member raises EOFError (CPython 3.12), and for deflated members it reads anyway."""
-    while n:
-        n -= len(read_exact(f, min(n, 16 * 2**20)))
-
-
-def read_exact(f, n: int) -> bytes:
-    data = f.read(n)
-    if len(data) != n:
-        raise FetchError(f"truncated array: wanted {n} bytes, got {len(data)}")
-    return data
-
-
-def write_pairs(dst, a: array, b: array, byteorder: str) -> None:
-    if byteorder == "big":
-        a.byteswap()
-        b.byteswap()
-    dst.write("".join(map("{},{}\n".format, a, b)))
-
-
 def step_npz_edges(data: Path, step: dict, _jobs: int) -> None:
-    n = npz_edges(data / step["input"], step["array"], data / step["output"])
+    try:
+        n = edgelist.npz_edges(data / step["input"], step["array"], data / step["output"])
+    except edgelist.EdgeListError as e:
+        raise FetchError(str(e)) from e
     log(f"wrote    {step['output']}: {n:,} edges")
 
 
@@ -329,7 +274,7 @@ def step_kuzu_ldbc(data: Path, step: dict, _jobs: int) -> None:
     # One thread keeps loading and export order deterministic, so the export can be pinned.
     db = kuzu.Database(str(work / "db"), max_num_threads=1)
     conn = kuzu.Connection(db, num_threads=1)
-    script = (HERE / "kuzu-ldbc-sf1.cypher").read_text().replace("$DATA", csv_dir.as_posix())
+    script = (HERE / "kuzu-ldbc-sf1.cypher").read_text(encoding="utf-8").replace("$DATA", csv_dir.as_posix())
     code = "\n".join(ln for ln in script.splitlines() if not ln.lstrip().startswith("//"))
     for statement in filter(None, (s.strip() for s in code.split(";"))):
         conn.execute(statement)
@@ -401,7 +346,7 @@ def main() -> None:
     parser.add_argument("--list", action="store_true", help="list datasets and pin status")
     args = parser.parse_args()
 
-    manifest = tomllib.loads(MANIFEST.read_text())["dataset"]
+    manifest = tomllib.loads(MANIFEST.read_text(encoding="utf-8"))["dataset"]
     lock = Lock(LOCK, args.pin)
     if args.list:
         for ds in manifest:
