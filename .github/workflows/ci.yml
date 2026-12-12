@@ -190,6 +190,12 @@ jobs:
         run: python -m unittest discover -s bench/datasets -v
       - name: Dataset manifest parses
         run: python bench/datasets/fetch --list
+      - name: Enable perf counters (Linux; a runner VM without a PMU reports them unsupported)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq "linux-tools-$(uname -r)" linux-tools-common > /dev/null || echo "perf packages unavailable"
+          sudo sysctl -w kernel.perf_event_paranoid=1
+          perf stat -e cycles,instructions -- true || echo "perf cannot count here"
       - name: Harness tests (cold-cache tests use the runner's passwordless sudo)
         run: python -m unittest discover -s bench/harness -t bench -v
       - name: Scenarios load and targets.toml matches PLAN.md

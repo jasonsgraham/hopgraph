@@ -341,20 +341,27 @@ def run(
         counters=counter_info,
     )
     if MAC and counters and root_info is not None:
-        tick = _mach_tick_s()
-        m.cycles, m.instructions = root_info.cycles, root_info.instructions
-        complete = not sampler.descendants
-        counter_info |= {
-            "complete": complete,
-            "p_cycles": root_info.pcycles,
-            "p_instructions": root_info.pinstructions,
-            "p_user_s": root_info.user_ptime * tick,
-            "energy_j": root_info.energy_nj / 1e9,
-        }
-        if not complete:
-            counter_info["reason"] = (
-                f"{len(sampler.descendants)} descendant process(es) not counted; macOS counts the root process only"
-            )
+        if root_info.cycles == 0 or root_info.instructions == 0:
+            # Virtual machines (e.g. GitHub's macOS runners) give guests no PMU; the kernel reports zeros.
+            counter_info |= {
+                "source": None,
+                "reason": "the kernel reports zero cycles or instructions (no PMU access, e.g. a virtual machine)",
+            }
+        else:
+            tick = _mach_tick_s()
+            m.cycles, m.instructions = root_info.cycles, root_info.instructions
+            complete = not sampler.descendants
+            counter_info |= {
+                "complete": complete,
+                "p_cycles": root_info.pcycles,
+                "p_instructions": root_info.pinstructions,
+                "p_user_s": root_info.user_ptime * tick,
+                "energy_j": root_info.energy_nj / 1e9,
+            }
+            if not complete:
+                counter_info["reason"] = (
+                    f"{len(sampler.descendants)} descendant process(es) not counted; macOS counts the root process only"
+                )
     if LINUX and sampler.hwm_kb:
         # Peak RSS including file-backed pages, summed per process: a reference, not the target metric.
         counter_info["vm_hwm_bytes"] = sum(sampler.hwm_kb.values()) * 1024
