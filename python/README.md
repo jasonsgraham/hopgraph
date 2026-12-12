@@ -1,6 +1,6 @@
 # hopgraph (Python)
 
-The `hopgraph` Python package: a thin `ctypes` wrapper over HopGraph's C library, `libhopgraph_c` (architecture §6.1, §6.3). The library doesn't link `libpython`, so one wheel, tagged `py3-none-<platform>`, serves every supported CPython version (3.11+).
+The `hopgraph` Python package: a thin `ctypes` wrapper over HopGraph's C library, `libhopgraph_c` (architecture §6.1, §6.3). The library doesn't link `libpython`, so one wheel, tagged `py3-none-<platform>`, serves every supported CPython version (3.11+), including free-threaded builds (3.14t+). The package is thread-safe without the GIL, and `import hopgraph` is cheap: the C library and `__version__` load on first use, and on Python 3.15+ its imports are lazy. See [specs/python-runtime.md](../specs/python-runtime.md).
 
 **Status: skeleton (M0-04).** The package loads the library and reports its version; the Python API arrives in M4.
 

@@ -10,6 +10,8 @@ Environment:
   CARGO_TARGET_DIR        Honored when locating the built library.
 """
 
+__lazy_modules__ = ["pathlib", "platform", "subprocess", "sysconfig"]
+
 import os
 import platform
 import subprocess
