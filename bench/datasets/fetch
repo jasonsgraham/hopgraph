@@ -66,7 +66,8 @@ def digest(path: Path) -> dict:
     """Lock entry for a file (size, sha256) or a directory (files, tree sha256)."""
     if path.is_file():
         return {"size": path.stat().st_size, "sha256": file_sha256(path)}
-    files = sorted(p for p in path.rglob("*") if p.is_file())
+    # .DS_Store and ._* files are macOS metadata written on non-Apple filesystems (exFAT).
+    files = sorted(p for p in path.rglob("*") if p.is_file() and p.name != ".DS_Store" and not p.name.startswith("._"))
     tree = hashlib.sha256()
     for p in files:
         tree.update(f"{p.relative_to(path).as_posix()}\0{file_sha256(p)}\n".encode())
