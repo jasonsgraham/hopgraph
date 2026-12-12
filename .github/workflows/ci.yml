@@ -32,6 +32,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: .github/scripts/check-layering
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - name: Python runtime standard (specs/python-runtime.md)
+        run: |
+          python -m unittest discover -s .github/scripts -v
+          python .github/scripts/check-python
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo doc --workspace --no-deps --locked
 
@@ -115,6 +122,15 @@ jobs:
         with:
           python-version: "3.11"
       - uses: actions/setup-python@v7
+        id: py-ft-oldest
+        with:
+          python-version: "3.14t"
+      # The newest free-threaded release; move to 3.16t when it ships (specs/python-runtime.md).
+      - uses: actions/setup-python@v7
+        id: py-ft-latest
+        with:
+          python-version: "3.15t"
+      - uses: actions/setup-python@v7
         id: py-latest
         with:
           python-version: "3.x"
@@ -126,13 +142,17 @@ jobs:
         run: |
           ls dist
           ls dist | grep -E '^hopgraph-[0-9.]+-py3-none-[a-z0-9_]+\.whl$'
-      - name: The same wheel installs and imports on Python 3.11 and the latest Python
+      - name: The same wheel passes on 3.11, the latest Python, and free-threaded 3.14t and 3.15t
         shell: bash
         run: |
-          for py in "${{ steps.py-oldest.outputs.python-path }}" "${{ steps.py-latest.outputs.python-path }}"; do
+          check_free_threaded='import sys, sysconfig; assert sysconfig.get_config_var("Py_GIL_DISABLED"), "not a free-threaded build"; print("free-threaded build, GIL enabled:", sys._is_gil_enabled())'
+          for py in "${{ steps.py-oldest.outputs.python-path }}" "${{ steps.py-latest.outputs.python-path }}" \
+                    "${{ steps.py-ft-oldest.outputs.python-path }}" "${{ steps.py-ft-latest.outputs.python-path }}"; do
             "$py" --version
+            case "$py" in *t|*t.exe) "$py" -c "$check_free_threaded" ;; esac
             "$py" -m pip install --no-index --find-links dist hopgraph
-            "$py" -m unittest discover -s python/tests -v
+            # PYTHON_GIL stays unset: an import that needs the GIL must re-enable it and fail the test.
+            env -u PYTHON_GIL "$py" -m unittest discover -s python/tests -v
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -141,20 +161,31 @@ jobs:
           retention-days: 7
 
   bench-tools:
-    name: bench tools (${{ matrix.name }})
+    name: bench tools (${{ matrix.name }}, python ${{ matrix.python }})
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-24.04, macos-26]
+        python: ["3.11", "3.15t"]
         include:
-          - { name: linux-x86_64, os: ubuntu-24.04 }
-          - { name: macos-arm64, os: macos-26 }
+          - { os: ubuntu-24.04, name: linux-x86_64 }
+          - { os: macos-26, name: macos-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
+      - name: Every Python file compiles with Python 3.11
+        if: matrix.python == '3.11'
+        run: |
+          python .github/scripts/check-python --files | python -c '
+          import sys
+          for f in sys.stdin.read().split():
+              with open(f, encoding="utf-8") as fh:
+                  compile(fh.read(), f, "exec")
+          print("compiled with", sys.version)'
       - name: Dataset fetch tests
         run: python -m unittest discover -s bench/datasets -v
       - name: Dataset manifest parses
@@ -164,7 +195,10 @@ jobs:
           python bench/machines/machine fingerprint | tee fingerprint.json
           python - <<'EOF'
           import json
-          fp = json.load(open("fingerprint.json"))
+          fp = json.load(open("fingerprint.json", encoding="utf-8"))
+          py = fp["toolchain"]["python"]
+          expect_ft = "${{ matrix.python }}".endswith("t")
+          assert py["free_threaded_build"] is expect_ft and py["gil_enabled"] is (not expect_ft), py
           cpu = fp["stable"]["cpu"]
           assert cpu["model"] and cpu["physical_cores"] > 0 and cpu["logical_cpus"] > 0, cpu
           assert fp["stable"]["memory_bytes"] > 2**30, fp["stable"]
