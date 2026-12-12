@@ -72,6 +72,25 @@ class Measure(unittest.TestCase):
         self.assertGreater(large.cycles, 0)
         self.assertGreater(large.instructions - small.instructions, 10 * 3_800_000)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "perf is Linux-only")
+    def test_perf_that_cannot_count_falls_back_to_wall_time(self):
+        fake = self.tmp / "bin"
+        fake.mkdir()
+        (fake / "perf").write_text("#!/bin/sh\necho 'The cycles event is not supported.' >&2\nexit 1\n", encoding="utf-8")
+        (fake / "perf").chmod(0o755)
+        saved = os.environ["PATH"]
+        os.environ["PATH"] = f"{fake}:{saved}"
+        procs.perf_plan.cache_clear()
+        self.addCleanup(procs.perf_plan.cache_clear)
+        try:
+            m = self.run_cmd("import sys; sys.exit(4)")
+        finally:
+            os.environ["PATH"] = saved
+        self.assertEqual(m.exit_code, 4)  # the command ran, unwrapped
+        self.assertIsNone(m.cycles)
+        reason = m.counters["reason"]  # the probe's message, or the paranoid level if that rules perf out first
+        self.assertTrue("not supported" in reason or "perf_event_paranoid" in reason, reason)
+
     def test_timeout_kills_the_process_group(self):
         m = self.run_cmd("import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\ntime.sleep(60)",
                          timeout_s=1)
