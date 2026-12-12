@@ -1,0 +1,20 @@
+# Reference scan, not a HopGraph measurement: counting the newlines of the soc-LiveJournal1 text
+# edge list is the floor any delimited-text parser pays for reading its input (cold: the drive;
+# warm: memory bandwidth and one core). It is also the harness's sample scenario.
+description = "wc -l over the soc-LiveJournal1 text edge list (reference floor for text parsing)"
+system = "wc"
+suites = ["sample", "nightly"]
+command = ["wc", "-l", "{input.edges}"]
+cache = ["cold", "warm"]
+reps = 5
+timeout_s = 600
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.txt"
+
+[work]
+bytes = ["edges"]
+edges = "soc-LiveJournal1"
+
+[expect]
+stdout_regex = '^\s*68993777\s'  # 68,993,773 edges + 4 comment lines

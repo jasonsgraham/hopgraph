@@ -1,0 +1,295 @@
+# Performance targets (PLAN.md, "Performance Targets"), one [[target]] per table row, in order.
+#
+# `scenario`, `dataset`, and `target` repeat the row's cells verbatim; the harness tests fail when
+# this file and PLAN.md drift apart (bench/harness.md, "Targets"). `scenarios` lists the
+# bench/scenarios ids that measure the row; each must pass every check. `cache` is the cache mode
+# compared (default warm). Checks compare the median of the latest run's `summary` metric:
+#   { metric, max } / { metric, min }                       absolute bound
+#   { metric, max_ratio | min_ratio, baseline, [baseline_machine] }
+#                                                           ratio to a baseline scenario's median
+# Rows without checks compare against baselines that M0-30 to M0-34 add; their checks come with
+# those scenarios. Memory and size bounds read PLAN's "GB" as GiB (2^30 bytes).
+
+[[target]]
+scenario = "Ingest, directed text edge list"
+dataset = "Twitter-2010 (≈41.7M nodes, ≈1.47B edges)"
+target = "≤ 10 min; peak RSS ≤ 12 GB"
+needs = "M1 ingest"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 600 },
+  { metric = "peak_rss_bytes", max = 12_884_901_888 },  # 12 GiB
+]
+
+[[target]]
+scenario = "Ingest, undirected text edge list"
+dataset = "com-Friendster (≈65.6M nodes, ≈1.8B edges)"
+target = "≤ 12 min; peak RSS ≤ 12 GB"
+needs = "M1 ingest"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 720 },
+  { metric = "peak_rss_bytes", max = 12_884_901_888 },  # 12 GiB
+]
+
+[[target]]
+scenario = "Ingest vs. Kùzu"
+dataset = "soc-LiveJournal1 and Twitter-2010 text edge lists"
+target = "Faster than Kùzu 0.11.3 and the current LadybugDB `COPY` (schema declaration excluded from their time)"
+needs = "M1 ingest; Kùzu and LadybugDB COPY baselines (M0-33)"
+scenarios = []
+
+[[target]]
+scenario = "Bundle size, topology only"
+dataset = "Twitter-2010 (`out` + `in`, no edge IDs)"
+target = "≤ 12 GB"
+needs = "M1 bundles"
+scenarios = []
+checks = [
+  { metric = "reported.bundle_bytes", max = 12_884_901_888 },  # 12 GiB
+]
+
+[[target]]
+scenario = "Reopen to first query (cold)"
+dataset = "Any bundle"
+target = "< 1 s"
+needs = "M1 bundles"
+cache = "cold"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 1 },
+]
+
+[[target]]
+scenario = "One-call graph from a file"
+dataset = "soc-LiveJournal1 text edge list, `hopgraph.read_graph`"
+target = "≤ 30 s"
+needs = "M4 Python API"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 30 },
+]
+
+[[target]]
+scenario = "1-hop / 2-hop / 3-hop count, median-degree seeds"
+dataset = "soc-LiveJournal1 (≈4.8M nodes, ≈69M edges)"
+target = "p95 ≤ 1 ms / 20 ms / 100 ms"
+needs = "M3 query engine"
+scenarios = []
+checks = [
+  { metric = "reported.p95_1hop_ms", max = 1 },
+  { metric = "reported.p95_2hop_ms", max = 20 },
+  { metric = "reported.p95_3hop_ms", max = 100 },
+]
+
+[[target]]
+scenario = "2-hop count from the highest-degree node (factorized)"
+dataset = "Twitter-2010"
+target = "≤ 500 ms"
+needs = "M3 query engine (factorized)"
+scenarios = []
+checks = [
+  { metric = "reported.query_ms", max = 500 },
+]
+
+[[target]]
+scenario = "Triangle count through Cypher `MATCH` (`Intersect`)"
+dataset = "soc-LiveJournal1"
+target = "Within 2× of the triangle-count algorithm"
+needs = "M3 query engine; M5 triangle count"
+scenarios = []
+
+[[target]]
+scenario = "PageRank, 20 iterations"
+dataset = "Twitter-2010 on 16 GB"
+target = "≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine"
+needs = "M5 analytics; NetworKit baseline on the secondary machine (M0-31, #6)"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 60 },
+  { metric = "wall_s", max_ratio = 2, baseline = "networkit-pagerank-twitter-2010", baseline_machine = "secondary" },
+]
+
+[[target]]
+scenario = "WCC"
+dataset = "com-Friendster on 16 GB"
+target = "≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine"
+needs = "M5 analytics; NetworKit baseline on the secondary machine (M0-31, #6)"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 60 },
+  { metric = "wall_s", max_ratio = 2, baseline = "networkit-wcc-com-friendster", baseline_machine = "secondary" },
+]
+
+[[target]]
+scenario = "BFS, SSSP (delta-stepping), PageRank, connected components, triangle count"
+dataset = "soc-LiveJournal1 and com-Orkut (≈3.1M nodes, ≈117M edges), in RAM, 8 threads"
+target = "Within 1.5× of GAPBS"
+needs = "M5 analytics; GAPBS baselines (M0-31)"
+scenarios = []
+
+[[target]]
+scenario = "PageRank, WCC, Louvain, Leiden, k-core, triangle count, label propagation"
+dataset = "soc-LiveJournal1 and com-Orkut, in RAM, 8 threads"
+target = "Within 1.25× of NetworKit"
+needs = "M5 analytics; NetworKit baselines (M0-31)"
+scenarios = []
+
+[[target]]
+scenario = "Sampled betweenness and top-k closeness"
+dataset = "soc-LiveJournal1, same (ε, δ) or k"
+target = "Within 1.5× of NetworKit"
+needs = "M5 analytics; NetworKit baselines (M0-31)"
+scenarios = []
+
+[[target]]
+scenario = "Remaining 0.1 algorithms"
+dataset = "soc-LiveJournal1"
+target = "Within 2× of NetworKit or igraph where they implement it"
+needs = "M5 analytics; NetworKit and igraph baselines (M0-31)"
+scenarios = []
+
+[[target]]
+scenario = "Strong scaling, 1 → 8 threads"
+dataset = "PageRank, WCC, triangle count on com-Orkut"
+target = "≥ 6× speedup"
+needs = "M5 analytics"
+scenarios = []
+checks = [
+  { metric = "reported.speedup_8_threads", min = 6 },
+]
+
+[[target]]
+scenario = "End-to-end load + project + run (PageRank, WCC, Louvain)"
+dataset = "soc-LiveJournal1"
+target = "Faster than GDS Community Edition from the same edge list"
+needs = "M5 analytics; GDS Community Edition baseline (M0-32)"
+scenarios = []
+
+[[target]]
+scenario = "FastRP, 128 dimensions"
+dataset = "ogbn-products in RAM; ogbn-papers100M written to disk"
+target = "≤ 1 min; ≤ 30 min within `memory_limit`"
+needs = "M5 GNN backend"
+scenarios = []
+
+[[target]]
+scenario = "Approximate KNN graph, k = 10"
+dataset = "ogbn-products 100-dim features"
+target = "≤ 10 min; recall ≥ 0.9 against exact KNN on a sample"
+needs = "M5 analytics"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 600 },
+  { metric = "reported.recall", min = 0.9 },
+]
+
+[[target]]
+scenario = "`estimate` accuracy"
+dataset = "Every 0.1 algorithm on the benchmark graphs"
+target = "Predicted peak memory within 20% of measured"
+needs = "M5 analytics"
+scenarios = []
+checks = [
+  { metric = "reported.max_error_pct", max = 20 },
+]
+
+[[target]]
+scenario = "R-MAT generator, scale 26, edge factor 16 (≈67M nodes, ≈1.07B edges)"
+dataset = "Generated into a bundle"
+target = "≤ 3 min; peak RSS ≤ 12 GB"
+needs = "M1 ingest (generator)"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 180 },
+  { metric = "peak_rss_bytes", max = 12_884_901_888 },  # 12 GiB
+]
+
+[[target]]
+scenario = "Filter + aggregate on node properties"
+dataset = "100M-row Parquet file, attached"
+target = "Within 1.5× of DuckDB on the same file"
+needs = "M2 properties; DuckDB baseline (M0-30)"
+scenarios = []
+
+[[target]]
+scenario = "Feature ingest from text"
+dataset = "ogbn-products (≈2.4M nodes, ≈62M edges, 100-dim features)"
+target = "≤ 2 min"
+needs = "M2 features"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 120 },
+]
+
+[[target]]
+scenario = "Delimited-text parsing"
+dataset = "soc-LiveJournal1 text edge list, warm cache"
+target = "≥ 1 GB/s per core, scaling across 8 cores until memory bandwidth limits it"
+needs = "M1 ingest (parser)"
+scenarios = []
+checks = [
+  { metric = "reported.bytes_per_s_per_thread", min = 1e9 },
+]
+
+[[target]]
+scenario = "Ingest from compressed `.npz`"
+dataset = "ogbn-papers100M (≈111M nodes, ≈1.6B edges, ≈57 GB features)"
+target = "≤ 30 min; peak RSS ≤ 12 GB"
+needs = "M1 ingest (npz)"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 1800 },
+  { metric = "peak_rss_bytes", max = 12_884_901_888 },  # 12 GiB
+]
+
+[[target]]
+scenario = "Larger-than-RAM feature fetch"
+dataset = "ogbn-papers100M feature column"
+target = "Random 1,024-row batches served; RSS within `memory_limit`"
+needs = "M2 features (larger than RAM)"
+scenarios = []
+
+[[target]]
+scenario = "GNN neighborhood sampling"
+dataset = "ogbn-papers100M, fan-out [15, 10, 5], batch 1,024"
+target = "≥ 50% of PyG's in-memory sampler throughput on ogbn-products; RSS within `memory_limit`"
+needs = "M5 GNN backend; PyG baseline (M0-34)"
+scenarios = []
+
+[[target]]
+scenario = "UI: open → overview rendered"
+dataset = "Twitter-2010"
+target = "≤ 2 s"
+needs = "M6 web explorer"
+scenarios = []
+checks = [
+  { metric = "reported.overview_ms", max = 2000 },
+]
+
+[[target]]
+scenario = "UI: expand to ≤ 5,000 elements"
+dataset = "Twitter-2010"
+target = "≤ 200 ms"
+needs = "M6 web explorer"
+scenarios = []
+checks = [
+  { metric = "reported.expand_ms", max = 200 },
+]
+
+[[target]]
+scenario = "Time to first insight"
+dataset = "soc-LiveJournal1 via `hopgraph.datasets`"
+target = "< 5 min from `pip install`, excluding download"
+needs = "M4 Python API"
+scenarios = []
+checks = [
+  { metric = "wall_s", max = 300 },
+]
+
+[[target]]
+scenario = "Write path (M7)"
+dataset = "`UNWIND` + `MERGE` batches with a uniqueness index"
+target = "Set in M0 against the Kùzu/LadybugDB baseline"
+needs = "M7 writes; Kùzu and LadybugDB write-path baselines (M0-33)"
+scenarios = []

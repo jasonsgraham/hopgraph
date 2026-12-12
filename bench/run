@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Runs benchmark scenarios and appends their results to the history (M0-15; bench/harness.md).
+
+    bench/run --list
+    bench/run [SCENARIO ...] [--suite NAME] [--cache cold|warm] [--profile acceptance|gate] [--no-history]
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from harness.runner import main  # noqa: E402  (bench/ is on sys.path only after the line above)
+
+if __name__ == "__main__":
+    sys.exit(main())

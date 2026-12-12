@@ -190,6 +190,12 @@ jobs:
         run: python -m unittest discover -s bench/datasets -v
       - name: Dataset manifest parses
         run: python bench/datasets/fetch --list
+      - name: Harness tests (cold-cache tests use the runner's passwordless sudo)
+        run: python -m unittest discover -s bench/harness -t bench -v
+      - name: Scenarios load and targets.toml matches PLAN.md
+        run: |
+          bench/run --list
+          bench/report > /dev/null
       - name: Machine fingerprint has the stable fields
         run: |
           python bench/machines/machine fingerprint | tee fingerprint.json

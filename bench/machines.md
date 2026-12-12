@@ -45,7 +45,7 @@ Its internal drive has little free space, so `HOPGRAPH_DATA` points at an extern
 | CPU governor `performance` on every core | ✓ | No control exposed |
 | Turbo/boost **on** for the `acceptance` profile, **off** for the `gate` profile | ✓ | No control exposed |
 | Swap off, so memory-limit runs fail instead of paging to swap | ✓ | Not enforced: macOS always has dynamic swap; peak RSS is the measured limit |
-| `perf_event_paranoid` ≤ 1, for hardware counters | ✓ | kperf needs root instead |
+| `perf_event_paranoid` ≤ 1, for hardware counters | ✓ | Not needed: counters come from `proc_pid_rusage` ([harness.md](harness.md#measurements)) |
 | On AC power | ✓ (if a battery exists) | ✓ |
 | Low Power Mode off, no thermal or performance warning | n/a | ✓ |
 | Spotlight indexing off for the data volume | n/a | ✓ |
