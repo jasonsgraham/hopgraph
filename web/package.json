@@ -12,9 +12,12 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "check-size": "node scripts/check-size.mjs"
+    "check-size": "node scripts/check-size.mjs",
+    "mock": "node mock/server.mjs",
+    "mock:test": "node --test mock/server.test.mjs"
   },
   "devDependencies": {
+    "apache-arrow": "^21.2.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
   }

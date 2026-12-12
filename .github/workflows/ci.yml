@@ -194,6 +194,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run check-size
+      - run: npm run mock:test
       - uses: actions/upload-artifact@v7
         with:
           name: web-dist
