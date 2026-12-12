@@ -10,7 +10,9 @@
 #
 # Steps:
 #   unzip       extract `members` (path prefixes) from `input`, dropping `strip`, into directory `output`
-#   untar       extract archive `input` into directory `output` with the system `tar`
+#   gunzip      decompress gzip file `input` to file `output` (plain text for scan and parsing benchmarks)
+#   untar       extract archive `input` into directory `output` (tarfile; the system `tar` if Python
+#               lacks the codec)
 #   npz-edges   write NumPy array `array` (2xE or Ex2 integers) from `input` as a text edge list
 #               `output`: one "src,dst" line per edge, no header
 #   kuzu-ldbc   load LDBC SNB CsvBasic `input` into Kùzu (kuzu-ldbc-sf1.cypher) and write
@@ -32,6 +34,11 @@ path = "soc-LiveJournal1/soc-LiveJournal1.txt.gz"
 url = "https://snap.stanford.edu/data/soc-LiveJournal1.txt.gz"
 size = 259_619_239
 
+[[dataset.step]]
+op = "gunzip"
+input = "soc-LiveJournal1/soc-LiveJournal1.txt.gz"
+output = "soc-LiveJournal1/soc-LiveJournal1.txt"
+
 [[dataset]]
 name = "com-Orkut"
 tier = "small"
@@ -46,6 +53,11 @@ format = "Tab-separated undirected edge list (each edge once), '#' comment heade
 path = "com-Orkut/com-orkut.ungraph.txt.gz"
 url = "https://snap.stanford.edu/data/bigdata/communities/com-orkut.ungraph.txt.gz"
 size = 447_251_958
+
+[[dataset.step]]
+op = "gunzip"
+input = "com-Orkut/com-orkut.ungraph.txt.gz"
+output = "com-Orkut/com-orkut.ungraph.txt"
 
 [[dataset]]
 name = "ogbn-arxiv"

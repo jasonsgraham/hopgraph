@@ -1,5 +1,6 @@
 """Tests for bench/datasets/fetch and edgelist.py: python3 -m unittest discover -s bench/datasets -v"""
 
+import gzip
 import hashlib
 import http.server
 import importlib.machinery
@@ -258,6 +259,21 @@ class Untar(unittest.TestCase):
             self.assertEqual(self.extract(archive), "id|name\n1|Kùzu\n")
         finally:
             tarfile.open = real_open
+
+
+class Gunzip(unittest.TestCase):
+    def test_decompresses_to_the_output_path_and_rejects_a_corrupt_stream(self):
+        tmp = Path(tempfile.mkdtemp())
+        payload = "# Kùzu\n1\t2\n" * 1000
+        (tmp / "g.txt.gz").write_bytes(gzip.compress(payload.encode("utf-8")))
+        fetch.step_gunzip(tmp, {"input": "g.txt.gz", "output": "g.txt"}, 1)
+        self.assertEqual((tmp / "g.txt").read_text(encoding="utf-8"), payload)
+        data = bytearray((tmp / "g.txt.gz").read_bytes())
+        data[-8] ^= 0xFF  # CRC-32 trailer
+        (tmp / "bad.gz").write_bytes(bytes(data))
+        with self.assertRaises(gzip.BadGzipFile):
+            fetch.step_gunzip(tmp, {"input": "bad.gz", "output": "bad.txt"}, 1)
+        self.assertEqual(sorted(p.name for p in tmp.iterdir()), ["bad.gz", "g.txt", "g.txt.gz"])
 
 
 if __name__ == "__main__":
