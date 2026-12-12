@@ -17,3 +17,15 @@ $ npm run dev          # local dev server
 ```
 
 Asset URLs are relative and nothing loads from a CDN, so the bundle works offline from the embedded server.
+
+## Mock server
+
+Until the engine serves the API (M6), the app builds against a mock of [specs/web-api.md](../specs/web-api.md) with a fixed fixture graph (Zachary's karate club):
+
+```console
+$ npm run mock                         # prints the launch URL with its token; PORT=<n> fixes the port
+$ node mock/server.mjs --allow-writes  # also: --read-only, to exercise the write rules
+$ npm run mock:test                    # smoke test of every endpoint, run in CI
+```
+
+The mock enforces the token, Host and Origin checks, jobs with progress events and cancellation, the element budget, the write rules, and the error shape, with canned data instead of an engine. It isn't part of the built app.

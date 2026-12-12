@@ -1,0 +1,747 @@
+{
+ "about": "Zachary's karate club (networkx 34 nodes / 78 edges). Fake 'community' from Louvain seed 42, 'pagerank' from networkx; fixture for the M0-14 mock server.",
+ "nodes": [
+  {
+   "pid": 0,
+   "id": "1",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.088508,
+   "degree": 16
+  },
+  {
+   "pid": 1,
+   "id": "2",
+   "club": "Mr. Hi",
+   "community": 0,
+   "pagerank": 0.057415,
+   "degree": 9
+  },
+  {
+   "pid": 2,
+   "id": "3",
+   "club": "Mr. Hi",
+   "community": 0,
+   "pagerank": 0.062767,
+   "degree": 10
+  },
+  {
+   "pid": 3,
+   "id": "4",
+   "club": "Mr. Hi",
+   "community": 0,
+   "pagerank": 0.037212,
+   "degree": 6
+  },
+  {
+   "pid": 4,
+   "id": "5",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.020504,
+   "degree": 3
+  },
+  {
+   "pid": 5,
+   "id": "6",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.03381,
+   "degree": 4
+  },
+  {
+   "pid": 6,
+   "id": "7",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.031529,
+   "degree": 4
+  },
+  {
+   "pid": 7,
+   "id": "8",
+   "club": "Mr. Hi",
+   "community": 0,
+   "pagerank": 0.026465,
+   "degree": 4
+  },
+  {
+   "pid": 8,
+   "id": "9",
+   "club": "Mr. Hi",
+   "community": 3,
+   "pagerank": 0.033382,
+   "degree": 5
+  },
+  {
+   "pid": 9,
+   "id": "10",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.009463,
+   "degree": 2
+  },
+  {
+   "pid": 10,
+   "id": "11",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.020689,
+   "degree": 3
+  },
+  {
+   "pid": 11,
+   "id": "12",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.009786,
+   "degree": 1
+  },
+  {
+   "pid": 12,
+   "id": "13",
+   "club": "Mr. Hi",
+   "community": 0,
+   "pagerank": 0.011475,
+   "degree": 2
+  },
+  {
+   "pid": 13,
+   "id": "14",
+   "club": "Mr. Hi",
+   "community": 0,
+   "pagerank": 0.033474,
+   "degree": 5
+  },
+  {
+   "pid": 14,
+   "id": "15",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.012942,
+   "degree": 2
+  },
+  {
+   "pid": 15,
+   "id": "16",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.016376,
+   "degree": 2
+  },
+  {
+   "pid": 16,
+   "id": "17",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.016755,
+   "degree": 2
+  },
+  {
+   "pid": 17,
+   "id": "18",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.009677,
+   "degree": 2
+  },
+  {
+   "pid": 18,
+   "id": "19",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.009545,
+   "degree": 2
+  },
+  {
+   "pid": 19,
+   "id": "20",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.013078,
+   "degree": 3
+  },
+  {
+   "pid": 20,
+   "id": "21",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.011224,
+   "degree": 2
+  },
+  {
+   "pid": 21,
+   "id": "22",
+   "club": "Mr. Hi",
+   "community": 1,
+   "pagerank": 0.01136,
+   "degree": 2
+  },
+  {
+   "pid": 22,
+   "id": "23",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.012961,
+   "degree": 2
+  },
+  {
+   "pid": 23,
+   "id": "24",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.041146,
+   "degree": 5
+  },
+  {
+   "pid": 24,
+   "id": "25",
+   "club": "Officer",
+   "community": 2,
+   "pagerank": 0.016634,
+   "degree": 3
+  },
+  {
+   "pid": 25,
+   "id": "26",
+   "club": "Officer",
+   "community": 2,
+   "pagerank": 0.028673,
+   "degree": 3
+  },
+  {
+   "pid": 26,
+   "id": "27",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.01524,
+   "degree": 2
+  },
+  {
+   "pid": 27,
+   "id": "28",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.027235,
+   "degree": 4
+  },
+  {
+   "pid": 28,
+   "id": "29",
+   "club": "Officer",
+   "community": 2,
+   "pagerank": 0.014479,
+   "degree": 3
+  },
+  {
+   "pid": 29,
+   "id": "30",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.028272,
+   "degree": 4
+  },
+  {
+   "pid": 30,
+   "id": "31",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.023032,
+   "degree": 4
+  },
+  {
+   "pid": 31,
+   "id": "32",
+   "club": "Officer",
+   "community": 2,
+   "pagerank": 0.041985,
+   "degree": 6
+  },
+  {
+   "pid": 32,
+   "id": "33",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.075926,
+   "degree": 12
+  },
+  {
+   "pid": 33,
+   "id": "34",
+   "club": "Officer",
+   "community": 3,
+   "pagerank": 0.09698,
+   "degree": 17
+  }
+ ],
+ "edges": [
+  {
+   "eid": 0,
+   "source": 0,
+   "target": 1,
+   "weight": 4
+  },
+  {
+   "eid": 1,
+   "source": 0,
+   "target": 2,
+   "weight": 5
+  },
+  {
+   "eid": 2,
+   "source": 0,
+   "target": 3,
+   "weight": 3
+  },
+  {
+   "eid": 3,
+   "source": 0,
+   "target": 4,
+   "weight": 3
+  },
+  {
+   "eid": 4,
+   "source": 0,
+   "target": 5,
+   "weight": 3
+  },
+  {
+   "eid": 5,
+   "source": 0,
+   "target": 6,
+   "weight": 3
+  },
+  {
+   "eid": 6,
+   "source": 0,
+   "target": 7,
+   "weight": 2
+  },
+  {
+   "eid": 7,
+   "source": 0,
+   "target": 8,
+   "weight": 2
+  },
+  {
+   "eid": 8,
+   "source": 0,
+   "target": 10,
+   "weight": 2
+  },
+  {
+   "eid": 9,
+   "source": 0,
+   "target": 11,
+   "weight": 3
+  },
+  {
+   "eid": 10,
+   "source": 0,
+   "target": 12,
+   "weight": 1
+  },
+  {
+   "eid": 11,
+   "source": 0,
+   "target": 13,
+   "weight": 3
+  },
+  {
+   "eid": 12,
+   "source": 0,
+   "target": 17,
+   "weight": 2
+  },
+  {
+   "eid": 13,
+   "source": 0,
+   "target": 19,
+   "weight": 2
+  },
+  {
+   "eid": 14,
+   "source": 0,
+   "target": 21,
+   "weight": 2
+  },
+  {
+   "eid": 15,
+   "source": 0,
+   "target": 31,
+   "weight": 2
+  },
+  {
+   "eid": 16,
+   "source": 1,
+   "target": 2,
+   "weight": 6
+  },
+  {
+   "eid": 17,
+   "source": 1,
+   "target": 3,
+   "weight": 3
+  },
+  {
+   "eid": 18,
+   "source": 1,
+   "target": 7,
+   "weight": 4
+  },
+  {
+   "eid": 19,
+   "source": 1,
+   "target": 13,
+   "weight": 5
+  },
+  {
+   "eid": 20,
+   "source": 1,
+   "target": 17,
+   "weight": 1
+  },
+  {
+   "eid": 21,
+   "source": 1,
+   "target": 19,
+   "weight": 2
+  },
+  {
+   "eid": 22,
+   "source": 1,
+   "target": 21,
+   "weight": 2
+  },
+  {
+   "eid": 23,
+   "source": 1,
+   "target": 30,
+   "weight": 2
+  },
+  {
+   "eid": 24,
+   "source": 2,
+   "target": 3,
+   "weight": 3
+  },
+  {
+   "eid": 25,
+   "source": 2,
+   "target": 7,
+   "weight": 4
+  },
+  {
+   "eid": 26,
+   "source": 2,
+   "target": 8,
+   "weight": 5
+  },
+  {
+   "eid": 27,
+   "source": 2,
+   "target": 9,
+   "weight": 1
+  },
+  {
+   "eid": 28,
+   "source": 2,
+   "target": 13,
+   "weight": 3
+  },
+  {
+   "eid": 29,
+   "source": 2,
+   "target": 27,
+   "weight": 2
+  },
+  {
+   "eid": 30,
+   "source": 2,
+   "target": 28,
+   "weight": 2
+  },
+  {
+   "eid": 31,
+   "source": 2,
+   "target": 32,
+   "weight": 2
+  },
+  {
+   "eid": 32,
+   "source": 3,
+   "target": 7,
+   "weight": 3
+  },
+  {
+   "eid": 33,
+   "source": 3,
+   "target": 12,
+   "weight": 3
+  },
+  {
+   "eid": 34,
+   "source": 3,
+   "target": 13,
+   "weight": 3
+  },
+  {
+   "eid": 35,
+   "source": 4,
+   "target": 6,
+   "weight": 2
+  },
+  {
+   "eid": 36,
+   "source": 4,
+   "target": 10,
+   "weight": 3
+  },
+  {
+   "eid": 37,
+   "source": 5,
+   "target": 6,
+   "weight": 5
+  },
+  {
+   "eid": 38,
+   "source": 5,
+   "target": 10,
+   "weight": 3
+  },
+  {
+   "eid": 39,
+   "source": 5,
+   "target": 16,
+   "weight": 3
+  },
+  {
+   "eid": 40,
+   "source": 6,
+   "target": 16,
+   "weight": 3
+  },
+  {
+   "eid": 41,
+   "source": 8,
+   "target": 30,
+   "weight": 3
+  },
+  {
+   "eid": 42,
+   "source": 8,
+   "target": 32,
+   "weight": 3
+  },
+  {
+   "eid": 43,
+   "source": 8,
+   "target": 33,
+   "weight": 4
+  },
+  {
+   "eid": 44,
+   "source": 9,
+   "target": 33,
+   "weight": 2
+  },
+  {
+   "eid": 45,
+   "source": 13,
+   "target": 33,
+   "weight": 3
+  },
+  {
+   "eid": 46,
+   "source": 14,
+   "target": 32,
+   "weight": 3
+  },
+  {
+   "eid": 47,
+   "source": 14,
+   "target": 33,
+   "weight": 2
+  },
+  {
+   "eid": 48,
+   "source": 15,
+   "target": 32,
+   "weight": 3
+  },
+  {
+   "eid": 49,
+   "source": 15,
+   "target": 33,
+   "weight": 4
+  },
+  {
+   "eid": 50,
+   "source": 18,
+   "target": 32,
+   "weight": 1
+  },
+  {
+   "eid": 51,
+   "source": 18,
+   "target": 33,
+   "weight": 2
+  },
+  {
+   "eid": 52,
+   "source": 19,
+   "target": 33,
+   "weight": 1
+  },
+  {
+   "eid": 53,
+   "source": 20,
+   "target": 32,
+   "weight": 3
+  },
+  {
+   "eid": 54,
+   "source": 20,
+   "target": 33,
+   "weight": 1
+  },
+  {
+   "eid": 55,
+   "source": 22,
+   "target": 32,
+   "weight": 2
+  },
+  {
+   "eid": 56,
+   "source": 22,
+   "target": 33,
+   "weight": 3
+  },
+  {
+   "eid": 57,
+   "source": 23,
+   "target": 25,
+   "weight": 5
+  },
+  {
+   "eid": 58,
+   "source": 23,
+   "target": 27,
+   "weight": 4
+  },
+  {
+   "eid": 59,
+   "source": 23,
+   "target": 29,
+   "weight": 3
+  },
+  {
+   "eid": 60,
+   "source": 23,
+   "target": 32,
+   "weight": 5
+  },
+  {
+   "eid": 61,
+   "source": 23,
+   "target": 33,
+   "weight": 4
+  },
+  {
+   "eid": 62,
+   "source": 24,
+   "target": 25,
+   "weight": 2
+  },
+  {
+   "eid": 63,
+   "source": 24,
+   "target": 27,
+   "weight": 3
+  },
+  {
+   "eid": 64,
+   "source": 24,
+   "target": 31,
+   "weight": 2
+  },
+  {
+   "eid": 65,
+   "source": 25,
+   "target": 31,
+   "weight": 7
+  },
+  {
+   "eid": 66,
+   "source": 26,
+   "target": 29,
+   "weight": 4
+  },
+  {
+   "eid": 67,
+   "source": 26,
+   "target": 33,
+   "weight": 2
+  },
+  {
+   "eid": 68,
+   "source": 27,
+   "target": 33,
+   "weight": 4
+  },
+  {
+   "eid": 69,
+   "source": 28,
+   "target": 31,
+   "weight": 2
+  },
+  {
+   "eid": 70,
+   "source": 28,
+   "target": 33,
+   "weight": 2
+  },
+  {
+   "eid": 71,
+   "source": 29,
+   "target": 32,
+   "weight": 4
+  },
+  {
+   "eid": 72,
+   "source": 29,
+   "target": 33,
+   "weight": 2
+  },
+  {
+   "eid": 73,
+   "source": 30,
+   "target": 32,
+   "weight": 3
+  },
+  {
+   "eid": 74,
+   "source": 30,
+   "target": 33,
+   "weight": 3
+  },
+  {
+   "eid": 75,
+   "source": 31,
+   "target": 32,
+   "weight": 4
+  },
+  {
+   "eid": 76,
+   "source": 31,
+   "target": 33,
+   "weight": 4
+  },
+  {
+   "eid": 77,
+   "source": 32,
+   "target": 33,
+   "weight": 5
+  }
+ ]
+}
