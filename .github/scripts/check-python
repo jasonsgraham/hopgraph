@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Checks every Python file in the repository against specs/python-runtime.md.
+
+    check-python [FILE ...]       (default: every tracked *.py file and Python-shebang script)
+
+Rules (see the spec's Enforcement section):
+  syntax        parses with the Python 3.11 grammar; no `lazy` imports, no unpacking in comprehensions
+  lazy-modules  `__lazy_modules__` is a literal list placed after the docstring and __future__
+                imports; each entry is imported at module scope, outside try/if/with; no listed
+                module is used while the module executes; every module-level import that module
+                execution doesn't use is listed (or marked `# eager: <reason>`)
+  encoding      text-mode open()/read_text()/write_text()/io.open()/TextIOWrapper and text-mode
+                subprocess calls pass encoding=
+  pydll         no ctypes.PyDLL or ctypes.pydll (they hold the GIL during foreign calls)
+  optional-dep  the hopgraph package never imports an optional dependency at module scope
+
+Needs Python 3.15+ to parse `lazy` syntax it reports; any newer version works. Stdlib only.
+"""
+
+from __future__ import annotations
+
+__lazy_modules__ = ["ast", "subprocess"]
+
+import ast
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+OPTIONAL_DEPENDENCIES = {"numpy", "pyarrow", "pandas", "polars", "torch", "scipy", "networkx", "dgl", "torch_geometric"}
+PACKAGE_ROOT = REPO / "python" / "hopgraph"
+SUBPROCESS_TEXT_CALLS = {"run", "check_output", "Popen", "call", "check_call"}
+SUBPROCESS_MODULES = {"subprocess"}
+# Modules every supported interpreter has already imported at startup (3.11, 3.12, 3.15, 3.14t on
+# macOS, plus Windows' os.path modules): listing them in __lazy_modules__ gains nothing.
+STARTUP_MODULES = {
+    "abc", "builtins", "codecs", "encodings", "genericpath", "marshal", "nt", "ntpath", "os", "os.path",
+    "posix", "posixpath", "site", "stat", "sys", "time", "zipimport",
+}
+
+
+class Finding(Exception):
+    pass
+
+
+def python_files() -> list[Path]:
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, check=True, capture_output=True).stdout
+    files = []
+    for name in out.decode("utf-8").split("\0"):
+        path = REPO / name
+        if not name or not path.is_file():
+            continue
+        if name.endswith(".py"):
+            files.append(path)
+            continue
+        with open(path, "rb") as f:
+            first = f.readline(200)
+        if first.startswith(b"#!") and b"python" in first:
+            files.append(path)
+    return files
+
+
+def module_name(path: Path) -> str | None:
+    """Fully qualified module name for files inside a package, else None."""
+    parts = [] if path.name == "__init__.py" else [path.stem]
+    parent = path.parent
+    while (parent / "__init__.py").exists():
+        parts.insert(0, parent.name)
+        parent = parent.parent
+    return ".".join(parts) if parts and (path.parent / "__init__.py").exists() else None
+
+
+def resolve(node: ast.ImportFrom, path: Path) -> str:
+    """The fully qualified module an ImportFrom loads (relative imports resolved)."""
+    if node.level == 0:
+        return node.module or ""
+    package = module_name(path)
+    if package is None:
+        return node.module or ""
+    base = package.split(".")
+    if path.name != "__init__.py":
+        base = base[:-1]
+    base = base[: len(base) - (node.level - 1)]
+    return ".".join(base + ([node.module] if node.module else []))
+
+
+def bound_names(node: ast.Import | ast.ImportFrom) -> dict[str, str]:
+    """Maps each name an import statement binds to the module it loads."""
+    names = {}
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            names[alias.asname or alias.name.split(".")[0]] = alias.name
+    return names
+
+
+def module_level_loads(tree: ast.Module, future_annotations: bool) -> set[str]:
+    """Names read while the module executes: everything outside function bodies, including
+    decorators, defaults, class bodies, and (without `from __future__ import annotations`)
+    annotations."""
+    loads: set[str] = set()
+
+    def visit(node: ast.AST) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for d in node.decorator_list:
+                visit(d)
+            for d in node.args.defaults + [d for d in node.args.kw_defaults if d is not None]:
+                visit(d)
+            if not future_annotations:
+                for a in node.args.args + node.args.kwonlyargs + node.args.posonlyargs:
+                    if a.annotation:
+                        visit(a.annotation)
+                if node.returns:
+                    visit(node.returns)
+            return
+        if isinstance(node, ast.Lambda):
+            for d in node.args.defaults:
+                visit(d)
+            return
+        if isinstance(node, ast.AnnAssign) and future_annotations:
+            if node.value:
+                visit(node.value)
+            return
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            loads.add(node.id)
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    for stmt in tree.body:
+        if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            continue
+        visit(stmt)
+    return loads
+
+
+def check_file(path: Path) -> list[str]:
+    rel = path.relative_to(REPO) if path.is_relative_to(REPO) else path
+    source = path.read_text(encoding="utf-8")
+    lines = source.splitlines()
+    findings: list[str] = []
+
+    def report(node: ast.AST | None, rule: str, message: str) -> None:
+        findings.append(f"{rel}:{getattr(node, 'lineno', 1)}: {rule}: {message}")
+
+    try:
+        tree = ast.parse(source, filename=str(rel), feature_version=(3, 11))
+    except SyntaxError as e:
+        return [f"{rel}:{e.lineno}: syntax: {e.msg} (code must parse with the Python 3.11 grammar)"]
+
+    # ---- syntax the 3.11 feature gate doesn't catch
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and getattr(node, "is_lazy", 0):
+            report(node, "syntax", "the `lazy` keyword needs Python 3.15; list the module in __lazy_modules__ instead")
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) and isinstance(node.elt, ast.Starred):
+            report(node, "syntax", "unpacking in comprehensions needs Python 3.15 (PEP 798)")
+
+    # ---- __lazy_modules__
+    body = tree.body
+    index = 1 if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant) and isinstance(body[0].value.value, str) else 0
+    while index < len(body) and isinstance(body[index], ast.ImportFrom) and body[index].module == "__future__":
+        index += 1
+    future_annotations = any(
+        isinstance(s, ast.ImportFrom) and s.module == "__future__" and any(a.name == "annotations" for a in s.names) for s in body
+    )
+    lazy_decl = next(
+        (s for s in body if isinstance(s, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__lazy_modules__" for t in s.targets)),
+        None,
+    )
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and node is not lazy_decl and any(isinstance(t, ast.Name) and t.id == "__lazy_modules__" for t in node.targets):
+            report(node, "lazy-modules", "__lazy_modules__ must be assigned once, at module scope")
+    listed: set[str] = set()
+    if lazy_decl is not None:
+        if body.index(lazy_decl) != index:
+            report(lazy_decl, "lazy-modules", "__lazy_modules__ must come right after the docstring and __future__ imports, before other imports")
+        value = lazy_decl.value
+        if not isinstance(value, (ast.List, ast.Tuple)) or not all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in value.elts):
+            report(lazy_decl, "lazy-modules", "__lazy_modules__ must be a literal list of module-name strings")
+        else:
+            listed = {e.value for e in value.elts}
+
+    top_imports: dict[str, list[ast.AST]] = {}
+    for stmt in body:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                top_imports.setdefault(alias.name, []).append(stmt)
+        elif isinstance(stmt, ast.ImportFrom) and stmt.module != "__future__":
+            top_imports.setdefault(resolve(stmt, path), []).append(stmt)
+    nested_imports: dict[str, ast.AST] = {}
+    for stmt in body:
+        if isinstance(stmt, (ast.Try, ast.If, ast.With)):
+            for node in ast.walk(stmt):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        nested_imports.setdefault(alias.name, node)
+                elif isinstance(node, ast.ImportFrom):
+                    nested_imports.setdefault(resolve(node, path), node)
+
+    for name in sorted(listed):
+        if name in nested_imports and name not in top_imports:
+            report(nested_imports[name], "lazy-modules", f"'{name}' is listed in __lazy_modules__ but imported inside try/if/with, where imports can't be lazy")
+        elif name not in top_imports:
+            report(lazy_decl, "lazy-modules", f"'{name}' is listed in __lazy_modules__ but not imported at module scope")
+
+    loads = module_level_loads(tree, future_annotations)
+    # Tests are exempt from requiring a listing: their import time doesn't matter.
+    require_listing = not path.name.startswith("test_")
+    for module, stmts in sorted(top_imports.items()):
+        for stmt in stmts:
+            if getattr(stmt, "is_lazy", 0):  # already reported as syntax
+                continue
+            if isinstance(stmt, ast.Import):
+                names = [a.asname or a.name.split(".")[0] for a in stmt.names if a.name == module]
+            else:
+                names = [a.asname or a.name for a in stmt.names]
+            used = [n for n in names if n in loads or n == "*"]
+            eager_marked = "# eager:" in lines[stmt.lineno - 1]
+            if module in listed and used:
+                report(stmt, "lazy-modules", f"'{module}' is listed in __lazy_modules__ but {', '.join(used)} is used while the module executes, which loads it at once; remove it from the list")
+            elif module not in listed and not used and not eager_marked and require_listing and module not in STARTUP_MODULES:
+                report(stmt, "lazy-modules", f"'{module}' isn't used while the module executes; add it to __lazy_modules__ (or mark the import `# eager: <reason>`)")
+
+    # ---- encodings, PyDLL, optional dependencies
+    in_package = path.is_relative_to(PACKAGE_ROOT)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            kwargs = {k.arg for k in node.keywords if k.arg}
+            fname = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+            owner = func.value.id if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) else None
+            if fname in {"open"} and (owner in {None, "io"}) and "encoding" not in kwargs:
+                mode = node.args[1] if len(node.args) > 1 else next((k.value for k in node.keywords if k.arg == "mode"), None)
+                text_mode = mode is None or (isinstance(mode, ast.Constant) and isinstance(mode.value, str) and "b" not in mode.value)
+                if text_mode:
+                    report(node, "encoding", "text-mode open() needs encoding= (3.11-3.14 default to the locale encoding)")
+            elif fname in {"read_text", "write_text"} and isinstance(func, ast.Attribute) and "encoding" not in kwargs:
+                report(node, "encoding", f"{fname}() needs encoding= (3.11-3.14 default to the locale encoding)")
+            elif fname == "TextIOWrapper" and "encoding" not in kwargs:
+                report(node, "encoding", "TextIOWrapper() needs encoding=")
+            elif fname in SUBPROCESS_TEXT_CALLS and owner in SUBPROCESS_MODULES and "encoding" not in kwargs:
+                text = any(k.arg in {"text", "universal_newlines"} and not (isinstance(k.value, ast.Constant) and k.value.value is False) for k in node.keywords)
+                if text:
+                    report(node, "encoding", f"subprocess.{fname}(text=True) needs encoding=")
+        if isinstance(node, ast.Attribute) and node.attr in {"PyDLL", "pydll"}:
+            report(node, "pydll", "ctypes.PyDLL holds the GIL during foreign calls; use ctypes.CDLL")
+    if in_package:
+        for stmt in body:
+            if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+                modules = [a.name for a in stmt.names] if isinstance(stmt, ast.Import) else [resolve(stmt, path)]
+                for m in modules:
+                    if m.split(".")[0] in OPTIONAL_DEPENDENCIES:
+                        report(stmt, "optional-dep", f"'{m}' is an optional dependency; import it inside the function that needs it")
+    return findings
+
+
+def main(argv: list[str]) -> int:
+    if argv == ["--files"]:  # the file set, for CI's Python 3.11 byte-compile step
+        print("\n".join(str(p.relative_to(REPO)) for p in python_files()))
+        return 0
+    files = [Path(a).resolve() for a in argv] if argv else python_files()
+    findings = [f for path in files for f in check_file(path)]
+    for f in findings:
+        print(f)
+    print(f"check-python: {len(files)} file(s), {len(findings)} finding(s)", file=sys.stderr)
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

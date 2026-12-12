@@ -22,6 +22,7 @@ HopGraph is in milestone M0 (Foundations). Start from the [M0 tracking issue](ht
 - **Baselines are never linked into HopGraph.** External systems used for comparison (some GPL-licensed) run as separate processes from the harness.
 - **Docs move with the code.** A change that diverges from [architecture.md](architecture.md) updates the doc in the same pull request.
 - **Performance claims come from the harness.** Numbers in docs, issues, and pull requests cite a harness run, not an ad-hoc measurement.
+- **Python follows [specs/python-runtime.md](specs/python-runtime.md).** Code runs on 3.11 and on free-threaded 3.14t+, never relies on the GIL, declares `__lazy_modules__`, and passes `encoding=` for text I/O. `python .github/scripts/check-python` checks it (CI runs it).
 
 ## Toolchain
 
@@ -38,7 +39,7 @@ $ cargo doc --workspace --no-deps --locked
 
 ## Continuous integration
 
-- **CI** (`.github/workflows/ci.yml`): formatting, crate layering (`.github/scripts/check-layering`), clippy, and docs on Linux; build and test on Linux, macOS, and Windows, each on x86-64 and arm64; a Linux job that runs the tests under a 16 GB memory cap with swap disabled, after proving that a 17 GB allocation is stopped; on all six platforms, the Python wheel is built once and installed and tested on Python 3.11 and the latest Python; the web bundle is built and checked against its 2 MB compressed budget; and on Linux and macOS, the benchmark tools are tested (dataset fetch tests, the dataset manifest, and the machine fingerprint and hygiene check).
+- **CI** (`.github/workflows/ci.yml`): formatting, crate layering (`.github/scripts/check-layering`), the Python runtime standard (`.github/scripts/check-python`), clippy, and docs on Linux; build and test on Linux, macOS, and Windows, each on x86-64 and arm64; a Linux job that runs the tests under a 16 GB memory cap with swap disabled, after proving that a 17 GB allocation is stopped; on all six platforms, the Python wheel is built once and installed and tested on Python 3.11, the latest Python, and free-threaded 3.14t and 3.15t with the GIL left disabled; the web bundle is built and checked against its 2 MB compressed budget; and on Linux and macOS, the benchmark tools are tested on Python 3.11 and free-threaded 3.15t (dataset fetch tests, the dataset manifest, the machine fingerprint and hygiene check, and a Python 3.11 compile of every Python file).
 - **Benchmarks** (`.github/workflows/bench.yml`): a nightly hook for the reference machine. It stays skipped until the machine is registered as a self-hosted runner and the repository variable `BENCH_RUNNER_READY` is `true` (M0-06, M0-15, M0-18).
 
 ## Workflow
