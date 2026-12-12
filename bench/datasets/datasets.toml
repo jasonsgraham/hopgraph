@@ -1,0 +1,174 @@
+# Benchmark datasets (M0-07). `bench/datasets/fetch` downloads, converts, and verifies them.
+#
+# Every `download` path and every step `output` is pinned by SHA-256 in datasets.lock (directories
+# by a tree hash over sorted relative paths and file hashes). Paths are relative to the data
+# directory: $HOPGRAPH_DATA, default bench/data/.
+#
+# Tiers: `small` fits any development machine (about 1 GB downloaded, 3 GB on disk); `full` adds
+# the 1B+ edge graphs and needs about 220 GB, so it runs on the benchmark machines
+# (bench/machines.md).
+#
+# Steps:
+#   unzip       extract `members` (path prefixes) from `input`, dropping `strip`, into directory `output`
+#   untar       extract archive `input` into directory `output` with the system `tar`
+#   npz-edges   write NumPy array `array` (2xE or Ex2 integers) from `input` as a text edge list
+#               `output`: one "src,dst" line per edge, no header
+#   kuzu-ldbc   load LDBC SNB CsvBasic `input` into Kùzu (kuzu-ldbc-sf1.cypher) and write
+#               `EXPORT DATABASE` output to `output` (Parquet) and `output_csv` (CSV with headers);
+#               needs kuzu==0.11.3 (bench/datasets/requirements.txt)
+
+[[dataset]]
+name = "soc-LiveJournal1"
+tier = "small"
+homepage = "https://snap.stanford.edu/data/soc-LiveJournal1.html"
+directed = true
+nodes = 4_847_571
+edges = 68_993_773
+disk_gb = 0.3
+format = "Tab-separated edge list, '#' comment header, gzip"
+
+[[dataset.download]]
+path = "soc-LiveJournal1/soc-LiveJournal1.txt.gz"
+url = "https://snap.stanford.edu/data/soc-LiveJournal1.txt.gz"
+size = 259_619_239
+
+[[dataset]]
+name = "com-Orkut"
+tier = "small"
+homepage = "https://snap.stanford.edu/data/com-Orkut.html"
+directed = false
+nodes = 3_072_441
+edges = 117_185_083
+disk_gb = 0.5
+format = "Tab-separated undirected edge list (each edge once), '#' comment header, gzip"
+
+[[dataset.download]]
+path = "com-Orkut/com-orkut.ungraph.txt.gz"
+url = "https://snap.stanford.edu/data/bigdata/communities/com-orkut.ungraph.txt.gz"
+size = 447_251_958
+
+[[dataset]]
+name = "ogbn-arxiv"
+tier = "small"
+homepage = "https://ogb.stanford.edu/docs/nodeprop/#ogbn-arxiv"
+directed = true
+nodes = 169_343
+edges = 1_166_243
+disk_gb = 0.2
+format = "OGB raw CSV: ogb/raw/edge.csv.gz (src,dst), node-feat.csv.gz (128 floats), node-label.csv.gz, node_year.csv.gz; splits in ogb/split/"
+
+[[dataset.download]]
+path = "ogbn-arxiv/arxiv.zip"
+url = "https://snap.stanford.edu/ogb/data/nodeproppred/arxiv.zip"
+size = 83_058_288
+
+[[dataset.step]]
+op = "unzip"
+input = "ogbn-arxiv/arxiv.zip"
+members = ["arxiv/raw/", "arxiv/split/"]
+strip = "arxiv/"
+output = "ogbn-arxiv/ogb"
+
+[[dataset]]
+name = "ldbc-snb-sf1"
+tier = "small"
+homepage = "https://ldbcouncil.org/benchmarks/snb/"
+directed = true
+disk_gb = 4
+format = "LDBC SNB Interactive v1 SF1, CsvBasic, LongDateFormatter ('|'-separated with headers); loaded into Kùzu 0.11.3 and exported as Parquet and as CSV"
+
+[[dataset.download]]
+path = "ldbc-snb-sf1/social_network-sf1-CsvBasic-LongDateFormatter.tar.zst"
+url = "https://datasets.ldbcouncil.org/snb-interactive-v1/social_network-sf1-CsvBasic-LongDateFormatter.tar.zst"
+size = 230_446_796
+
+[[dataset.step]]
+op = "untar"
+input = "ldbc-snb-sf1/social_network-sf1-CsvBasic-LongDateFormatter.tar.zst"
+output = "ldbc-snb-sf1/csv-basic"
+
+[[dataset.step]]
+op = "kuzu-ldbc"
+input = "ldbc-snb-sf1/csv-basic/social_network-sf1-CsvBasic-LongDateFormatter"
+output = "ldbc-snb-sf1/kuzu-export-parquet"
+output_csv = "ldbc-snb-sf1/kuzu-export-csv"
+
+[[dataset]]
+name = "ogbn-products"
+tier = "full"
+homepage = "https://ogb.stanford.edu/docs/nodeprop/#ogbn-products"
+directed = false
+nodes = 2_449_029
+edges = 61_859_140
+disk_gb = 3
+format = "OGB raw CSV: ogb/raw/edge.csv.gz (src,dst, each undirected edge once), node-feat.csv.gz (100 floats), node-label.csv.gz; splits in ogb/split/"
+
+[[dataset.download]]
+path = "ogbn-products/products.zip"
+url = "https://snap.stanford.edu/ogb/data/nodeproppred/products.zip"
+size = 1_480_993_786
+
+[[dataset.step]]
+op = "unzip"
+input = "ogbn-products/products.zip"
+members = ["products/raw/", "products/split/"]
+strip = "products/"
+output = "ogbn-products/ogb"
+
+[[dataset]]
+name = "twitter-2010"
+tier = "full"
+homepage = "https://snap.stanford.edu/data/twitter-2010.html"
+directed = true
+nodes = 41_652_230
+edges = 1_468_365_182
+disk_gb = 6
+format = "Space-separated edge list, no header, gzip"
+
+[[dataset.download]]
+path = "twitter-2010/twitter-2010.txt.gz"
+url = "https://snap.stanford.edu/data/twitter-2010.txt.gz"
+size = 5_501_785_223
+
+[[dataset]]
+name = "com-Friendster"
+tier = "full"
+homepage = "https://snap.stanford.edu/data/com-Friendster.html"
+directed = false
+nodes = 65_608_366
+edges = 1_806_067_135
+disk_gb = 10
+format = "Tab-separated undirected edge list (each edge once), '#' comment header, gzip"
+
+[[dataset.download]]
+path = "com-Friendster/com-friendster.ungraph.txt.gz"
+url = "https://snap.stanford.edu/data/bigdata/communities/com-friendster.ungraph.txt.gz"
+size = 9_371_322_431
+
+[[dataset]]
+name = "ogbn-papers100M"
+tier = "full"
+homepage = "https://ogb.stanford.edu/docs/nodeprop/#ogbn-papers100M"
+directed = true
+nodes = 111_059_956
+edges = 1_615_685_872
+disk_gb = 190
+format = "OGB binary: ogb/raw/data.npz (edge_index, node_feat float16 x128, node_year), node-label.npz; splits in ogb/split/; edges.csv is edge_index as text"
+
+[[dataset.download]]
+path = "ogbn-papers100M/papers100M-bin.zip"
+url = "https://snap.stanford.edu/ogb/data/nodeproppred/papers100M-bin.zip"
+size = 60_311_227_287
+
+[[dataset.step]]
+op = "unzip"
+input = "ogbn-papers100M/papers100M-bin.zip"
+members = ["papers100M-bin/raw/", "papers100M-bin/split/"]
+strip = "papers100M-bin/"
+output = "ogbn-papers100M/ogb"
+
+[[dataset.step]]
+op = "npz-edges"
+input = "ogbn-papers100M/ogb/raw/data.npz"
+array = "edge_index"
+output = "ogbn-papers100M/edges.csv"

@@ -38,7 +38,7 @@ $ cargo doc --workspace --no-deps --locked
 
 ## Continuous integration
 
-- **CI** (`.github/workflows/ci.yml`): formatting, crate layering (`.github/scripts/check-layering`), clippy, and docs on Linux; build and test on Linux, macOS, and Windows, each on x86-64 and arm64; a Linux job that runs the tests under a 16 GB memory cap with swap disabled, after proving that a 17 GB allocation is stopped; on all six platforms, the Python wheel is built once and installed and tested on Python 3.11 and the latest Python; and the web bundle is built and checked against its 2 MB compressed budget.
+- **CI** (`.github/workflows/ci.yml`): formatting, crate layering (`.github/scripts/check-layering`), clippy, and docs on Linux; build and test on Linux, macOS, and Windows, each on x86-64 and arm64; a Linux job that runs the tests under a 16 GB memory cap with swap disabled, after proving that a 17 GB allocation is stopped; on all six platforms, the Python wheel is built once and installed and tested on Python 3.11 and the latest Python; the web bundle is built and checked against its 2 MB compressed budget; and on Linux and macOS, the benchmark tools are tested (dataset fetch tests, the dataset manifest, and the machine fingerprint and hygiene check).
 - **Benchmarks** (`.github/workflows/bench.yml`): a nightly hook for the reference machine. It stays skipped until the machine is registered as a self-hosted runner and the repository variable `BENCH_RUNNER_READY` is `true` (M0-06, M0-15, M0-18).
 
 ## Workflow

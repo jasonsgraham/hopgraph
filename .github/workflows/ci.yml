@@ -140,6 +140,43 @@ jobs:
           path: dist/*.whl
           retention-days: 7
 
+  bench-tools:
+    name: bench tools (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: macos-arm64, os: macos-26 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Dataset fetch tests
+        run: python -m unittest discover -s bench/datasets -v
+      - name: Dataset manifest parses
+        run: python bench/datasets/fetch --list
+      - name: Machine fingerprint has the stable fields
+        run: |
+          python bench/machines/machine fingerprint | tee fingerprint.json
+          python - <<'EOF'
+          import json
+          fp = json.load(open("fingerprint.json"))
+          cpu = fp["stable"]["cpu"]
+          assert cpu["model"] and cpu["physical_cores"] > 0 and cpu["logical_cpus"] > 0, cpu
+          assert fp["stable"]["memory_bytes"] > 2**30, fp["stable"]
+          assert fp["state"]["data_dir_free_bytes"] > 0, fp["state"]
+          EOF
+      - name: Hygiene check runs (CI runners are expected to fail some rules)
+        run: |
+          set +e
+          python bench/machines/machine check --profile gate
+          status=$?
+          [ "$status" -eq 0 ] || [ "$status" -eq 1 ]
+
   web:
     name: web bundle
     runs-on: ubuntu-24.04
