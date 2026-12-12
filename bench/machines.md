@@ -1,0 +1,96 @@
+# Benchmark machines
+
+The machines that measure HopGraph against [Performance Targets](../PLAN.md#performance-targets) (M0-06, [#6](https://github.com/jasonsgraham/hopgraph/issues/6)). HopGraph itself is always measured on a 16 GB reference machine; the secondary machine only runs baselines that need more memory.
+
+| ID | Role | Status | Hardware | OS |
+| :--- | :--- | :--- | :--- | :--- |
+| `ref-linux` | Primary reference: performance targets, hardware counters, the CI regression gate (M0-18) | To buy | x86-64, 8 Zen 4 cores, 16 GB, NVMe (spec below) | Ubuntu 24.04 LTS |
+| `ref-mac` | macOS reference: targets on typical data-science hardware | In service | MacBook Pro Mac14,7, Apple M2 (4 performance + 4 efficiency cores), 16 GB, 1 TB internal SSD ([`ref-mac.json`](machines/ref-mac.json)) | macOS 26.7.1 (25G241) |
+| `secondary` | Baselines that need 64 GB: NetworKit, GAPBS, and GDS on graphs that don't fit in 16 GB (M0-31, M0-33) | To rent | Hetzner AX42: AMD Ryzen 7 PRO 8700GE (8 Zen 4 cores), 64 GB DDR5 ECC, 2 × 512 GB NVMe | Ubuntu 24.04 LTS |
+
+Each machine's exact specification is its fingerprint, committed as `bench/machines/<id>.json` when the machine enters service and re-recorded when hardware, OS, or firmware changes. The harness (M0-15) stores a full fingerprint, including the current state, with every result.
+
+```console
+$ bench/machines/machine fingerprint    # JSON: stable specs + current state
+$ bench/machines/machine check          # hygiene rules; exits 1 and prints the fix for each failure
+```
+
+## Specifications
+
+### `ref-linux`: buy
+
+- **CPU**: 8 physical x86-64 cores of one type, AMD Zen 4 (e.g. Ryzen 7 8845HS or 7840HS in a mini PC). Hybrid Intel parts are out: P/E scheduling adds variance the harness can't control. Zen 4 matches the secondary machine, so the "≤ 2× NetworKit on the secondary machine" targets compare the same microarchitecture.
+- **Memory**: exactly 16 GB, dual channel (2 × 8 GB DDR5 or soldered LPDDR5). The 16 GB limit must be physical, not only a cgroup cap: page cache and memory bandwidth behave differently on a 64 GB machine with a 16 GB cap.
+- **Storage**: a 2 TB NVMe PCIe 4.0 drive for `/data` (the `full` dataset tier needs about 220 GB, plus bundles and spill files), separate from the OS drive if the chassis has two slots.
+- **OS**: Ubuntu 24.04 LTS, GA kernel, no desktop environment.
+
+### `secondary`: rent
+
+A Hetzner AX42 dedicated server (about €97/month plus setup, Nov 2026), rented only for baseline campaigns. It is bare metal, so hardware counters work and no neighbours share the CPU. Use 8 physical cores, not 8 vCPUs: on most clouds 8 vCPUs are 4 cores with SMT, which would handicap the baselines and flatter HopGraph's ratios. If a cloud VM is used instead, it must have 8 physical cores (16 vCPUs, e.g. AWS `m6id.4xlarge` with local NVMe), and its instance type goes into the fingerprint. The two NVMe drives form a RAID 0 volume mounted at `/data`.
+
+### `ref-mac`: this development Mac
+
+It has 22 GB free, so it keeps only the `small` dataset tier and never runs the 1B+ edge graphs from its internal drive. Its 4 + 4 core split means 8-thread results are not comparable to `ref-linux`; targets are reported per machine.
+
+## Hygiene
+
+`machine check` enforces these rules before every measured run. The harness refuses to record a result from a failing machine.
+
+| Rule | Linux | macOS |
+| :--- | :--- | :--- |
+| Idle: 1-minute load average ≤ 1.0 | ✓ | ✓ |
+| Enough free space in the data directory (`--need-gb`) | ✓ | ✓ |
+| CPU governor `performance` on every core | ✓ | No control exposed |
+| Turbo/boost **on** for the `acceptance` profile, **off** for the `gate` profile | ✓ | No control exposed |
+| Swap off, so memory-limit runs fail instead of paging to swap | ✓ | Not enforced: macOS always has dynamic swap; peak RSS is the measured limit |
+| `perf_event_paranoid` ≤ 1, for hardware counters | ✓ | kperf needs root instead |
+| On AC power | ✓ (if a battery exists) | ✓ |
+| Low Power Mode off, no thermal or performance warning | n/a | ✓ |
+| Spotlight indexing off for the data volume | n/a | ✓ |
+
+**Profiles.** `acceptance` measures performance targets the way users run: turbo on, governor `performance`. `gate` is for the regression gate (M0-18), which compares instruction counts and wall time against `main`: turbo off for the lowest run-to-run noise. The gate runs only on `ref-linux`, because macOS exposes no frequency control.
+
+**Cold and warm cache.** Cold-cache runs drop the page cache first: `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches` on Linux, `sync; sudo purge` on macOS. The harness (M0-15) does this; the machine must allow it without a password prompt (see setup).
+
+## Setup
+
+### Linux (`ref-linux`, `secondary`)
+
+```console
+# packages: perf for hardware counters, cpupower for the governor
+$ sudo apt install linux-tools-generic linux-tools-$(uname -r) build-essential git python3-venv zstd
+# governor and counters, persistent across reboots
+$ printf '[Unit]\nDescription=CPU governor performance\n[Service]\nType=oneshot\nExecStart=/usr/bin/cpupower frequency-set -g performance\n[Install]\nWantedBy=multi-user.target\n' | sudo tee /etc/systemd/system/cpu-performance.service
+$ sudo systemctl enable --now cpu-performance.service
+$ echo 'kernel.perf_event_paranoid = 1' | sudo tee /etc/sysctl.d/90-hopgraph-bench.conf
+# swap off
+$ sudo swapoff -a && sudo sed -i '/\sswap\s/d' /etc/fstab
+# no background work during runs
+$ sudo systemctl disable --now unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer
+# passwordless cache drop and frequency control for the benchmark user
+$ echo "$USER ALL=(root) NOPASSWD: /usr/bin/tee /proc/sys/vm/drop_caches, /usr/bin/cpupower" | sudo tee /etc/sudoers.d/hopgraph-bench
+# data directory
+$ sudo mkdir -p /data/hopgraph && sudo chown "$USER" /data/hopgraph && export HOPGRAPH_DATA=/data/hopgraph
+```
+
+### macOS (`ref-mac`)
+
+```console
+$ sudo mdutil -i off /                       # or the external volume that holds HOPGRAPH_DATA
+$ sudo pmset -a lowpowermode 0
+$ echo "$USER ALL=(root) NOPASSWD: /usr/sbin/purge" | sudo tee /etc/sudoers.d/hopgraph-bench
+```
+
+Keep the lid open on AC power, quit other applications, and pause Time Machine during runs.
+
+## Reachability
+
+The harness reaches each machine by an SSH host alias equal to its ID (`ssh ref-linux`, `ssh secondary`; `ref-mac` runs locally). `ref-linux` is also a GitHub Actions self-hosted runner with the label `hopgraph-reference`; the nightly workflow (`.github/workflows/bench.yml`) and the regression gate (M0-18) start only after the repository variable `BENCH_RUNNER_READY` is `true`.
+
+Bringing a machine into service:
+
+1. Apply the setup above, then run `bench/machines/machine check` until it passes.
+2. Commit its fingerprint: `bench/machines/machine fingerprint` → `bench/machines/<id>.json` (the `stable` section, as in `ref-mac.json`).
+3. Fetch and verify the datasets: `bench/datasets/fetch --tier full` ([datasets README](datasets/README.md)). On the first machine this pins the checksums of the large files.
+4. `ref-linux` only: register the self-hosted runner (Settings → Actions → Runners) with the label `hopgraph-reference`, then set `BENCH_RUNNER_READY` to `true`.
+5. Update the status column above.

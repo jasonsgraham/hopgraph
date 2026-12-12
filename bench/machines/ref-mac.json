@@ -1,0 +1,36 @@
+{
+  "id": "ref-mac",
+  "role": "reference (macOS)",
+  "recorded": "2026-12-12",
+  "hardware_model": "Mac14,7",
+  "os": {
+    "name": "macOS",
+    "version": "26.7.1",
+    "build": "25G241",
+    "kernel": "25.6.0"
+  },
+  "cpu": {
+    "model": "Apple M2",
+    "arch": "arm64",
+    "physical_cores": 8,
+    "logical_cpus": 8,
+    "performance_cores": 4,
+    "efficiency_cores": 4,
+    "frequency_control": "none (macOS exposes no governor or turbo control)"
+  },
+  "memory_bytes": 17179869184,
+  "storage": {
+    "data_dir_device": "disk3s5",
+    "filesystem": "APFS",
+    "protocol": "Apple Fabric",
+    "solid_state": true,
+    "internal": true,
+    "nvme_devices": [
+      "APPLE SSD AP1024Z (1 TB)"
+    ]
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "python": "3.12.2"
+  }
+}

@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Benchmark machine fingerprint and hygiene check (M0-06, bench/machines.md).
+
+    machine fingerprint [--data-dir DIR]                  JSON: stable specs + current state
+    machine check [--profile acceptance|gate] [--data-dir DIR] [--need-gb N]
+
+`check` exits 1 if any rule fails, printing the command that fixes it. Linux and macOS only.
+Standard library only; Python 3.11+.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import glob
+import json
+import os
+import platform
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+DEFAULT_DATA_DIR = Path(os.environ.get("HOPGRAPH_DATA", REPO / "bench" / "data"))
+
+
+def run(*cmd: str) -> str | None:
+    """Runs a command and returns stdout, or None if it is missing or fails."""
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+def read(path: str) -> str | None:
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return None
+
+
+def existing_dir(path: Path) -> Path:
+    """The nearest existing ancestor, so a not-yet-created data dir still resolves to its disk."""
+    path = path.resolve()
+    while not path.exists():
+        path = path.parent
+    return path
+
+
+# ---------------------------------------------------------------------------------------------
+# macOS
+
+
+def sysctl(name: str) -> str | None:
+    out = run("sysctl", "-n", name)
+    return out.strip() if out else None
+
+
+def mac_fingerprint(data_dir: Path) -> tuple[dict, dict]:
+    perf = sysctl("hw.perflevel0.physicalcpu")
+    eff = sysctl("hw.perflevel1.physicalcpu")
+    cpu = {
+        "model": sysctl("machdep.cpu.brand_string"),
+        "arch": platform.machine(),
+        "physical_cores": int(sysctl("hw.physicalcpu") or 0),
+        "logical_cpus": int(sysctl("hw.logicalcpu") or 0),
+        "performance_cores": int(perf) if perf else None,
+        "efficiency_cores": int(eff) if eff and sysctl("hw.nperflevels") == "2" else 0,
+        "frequency_control": "none (macOS exposes no governor or turbo control)",
+    }
+    vers = run("sw_vers", "-productVersion")
+    build = run("sw_vers", "-buildVersion")
+    stable = {
+        "hardware_model": sysctl("hw.model"),
+        "os": {
+            "name": "macOS",
+            "version": vers.strip() if vers else None,
+            "build": build.strip() if build else None,
+            "kernel": platform.release(),
+        },
+        "cpu": cpu,
+        "memory_bytes": int(sysctl("hw.memsize") or 0),
+        "storage": mac_storage(data_dir),
+    }
+    swap = sysctl("vm.swapusage") or ""
+    batt = run("pmset", "-g", "batt") or ""
+    pm = run("pmset", "-g") or ""
+    therm = run("pmset", "-g", "therm") or ""
+    low_power = re.search(r"^\s*lowpowermode\s+(\d)", pm, re.M)
+    spotlight = run("mdutil", "-s", str(existing_dir(data_dir))) or ""
+    state = {
+        "swap_used": (re.search(r"used = (\S+)", swap) or [None, None])[1],
+        "power_source": (re.search(r"from '([^']+)'", batt) or [None, None])[1],
+        "low_power_mode": bool(int(low_power[1])) if low_power else None,
+        "thermal_warning": not (
+            "No thermal warning level has been recorded" in therm
+            and "No performance warning level has been recorded" in therm
+        ),
+        "spotlight_indexing": "Indexing enabled" in spotlight,
+    }
+    return stable, state
+
+
+def mac_storage(data_dir: Path) -> dict:
+    df = (run("df", "-P", str(existing_dir(data_dir))) or "").splitlines()
+    mount_point = df[-1].split(maxsplit=5)[5] if len(df) > 1 else None  # diskutil needs a mount point
+    info = run("diskutil", "info", "-plist", mount_point) if mount_point else None
+    disk = plistlib.loads(info.encode()) if info else {}
+    nvme = run("system_profiler", "-json", "SPNVMeDataType")
+    models = []
+    if nvme:
+        for controller in json.loads(nvme).get("SPNVMeDataType", []):
+            for item in controller.get("_items", []):
+                models.append(f"{item.get('device_model', '?')} ({item.get('size', '?')})")
+    return {
+        "data_dir_device": disk.get("DeviceIdentifier"),
+        "filesystem": disk.get("FilesystemName") or disk.get("FilesystemType"),
+        "protocol": disk.get("BusProtocol"),
+        "solid_state": disk.get("SolidState"),
+        "internal": disk.get("Internal"),
+        "nvme_devices": models,
+    }
+
+
+# ---------------------------------------------------------------------------------------------
+# Linux
+
+CPU = "/sys/devices/system/cpu"
+
+
+def linux_fingerprint(data_dir: Path) -> tuple[dict, dict]:
+    cpuinfo = read("/proc/cpuinfo") or ""
+    model = re.search(r"^model name\s*:\s*(.+)$", cpuinfo, re.M)
+    cores = {
+        (read(f"{d}/topology/physical_package_id"), read(f"{d}/topology/core_id"))
+        for d in glob.glob(f"{CPU}/cpu[0-9]*")
+        if read(f"{d}/online") != "0"
+    }
+    hybrid = Path("/sys/devices/cpu_core").exists()
+    meminfo = dict(
+        (k, int(v.split()[0]) * 1024)
+        for k, v in (line.split(":", 1) for line in (read("/proc/meminfo") or "").splitlines())
+        if v.split()
+    )
+    os_release = dict(
+        line.split("=", 1) for line in (read("/etc/os-release") or "").splitlines() if "=" in line
+    )
+    max_khz = read(f"{CPU}/cpu0/cpufreq/cpuinfo_max_freq")
+    stable = {
+        "hardware_model": " ".join(
+            filter(None, (read("/sys/class/dmi/id/sys_vendor"), read("/sys/class/dmi/id/product_name")))
+        )
+        or None,
+        "os": {
+            "name": os_release.get("PRETTY_NAME", "Linux").strip('"'),
+            "kernel": platform.release(),
+        },
+        "cpu": {
+            "model": model[1].strip() if model else platform.processor() or None,
+            "arch": platform.machine(),
+            "physical_cores": len(cores),
+            "logical_cpus": os.cpu_count(),
+            "hybrid": hybrid,
+            "max_mhz": int(max_khz) // 1000 if max_khz else None,
+            "scaling_driver": read(f"{CPU}/cpu0/cpufreq/scaling_driver"),
+        },
+        "memory_bytes": meminfo.get("MemTotal"),
+        "storage": linux_storage(data_dir),
+    }
+    state = {
+        "governors": sorted({g for g in map(read, glob.glob(f"{CPU}/cpu[0-9]*/cpufreq/scaling_governor")) if g}),
+        "boost": linux_boost(),
+        "smt_active": read(f"{CPU}/smt/active") == "1" if read(f"{CPU}/smt/active") else None,
+        "swap_total_bytes": meminfo.get("SwapTotal"),
+        "transparent_hugepages": read("/sys/kernel/mm/transparent_hugepage/enabled"),
+        "perf_event_paranoid": int(read("/proc/sys/kernel/perf_event_paranoid") or 99),
+        "on_ac_power": linux_ac_power(),
+    }
+    return stable, state
+
+
+def linux_boost() -> bool | None:
+    """True if turbo/boost is enabled; None if the kernel exposes no control (common in VMs)."""
+    if (no_turbo := read(f"{CPU}/intel_pstate/no_turbo")) is not None:
+        return no_turbo == "0"
+    if (boost := read(f"{CPU}/cpufreq/boost")) is not None:
+        return boost == "1"
+    return None
+
+
+def linux_ac_power() -> bool | None:
+    mains = [d for d in glob.glob("/sys/class/power_supply/*") if read(f"{d}/type") == "Mains"]
+    return any(read(f"{d}/online") == "1" for d in mains) if mains else None
+
+
+def linux_storage(data_dir: Path) -> dict:
+    source = run("findmnt", "-n", "-o", "SOURCE,FSTYPE", "-T", str(existing_dir(data_dir)))
+    device, fstype = (source.split() + [None, None])[:2] if source else (None, None)
+    disks = []
+    if device and device.startswith("/dev/"):
+        tree = run("lsblk", "-J", "-s", "-o", "NAME,TYPE,MODEL,ROTA,TRAN,SIZE", device)
+        stack = json.loads(tree)["blockdevices"] if tree else []
+        while stack:
+            node = stack.pop()
+            if node.get("type") == "disk":
+                disks.append({k: node.get(k) for k in ("name", "model", "rota", "tran", "size")})
+            stack.extend(node.get("children", []))
+    return {"data_dir_device": device, "filesystem": fstype, "disks": disks}
+
+
+# ---------------------------------------------------------------------------------------------
+
+
+def fingerprint(data_dir: Path) -> dict:
+    system = platform.system()
+    if system == "Darwin":
+        stable, state = mac_fingerprint(data_dir)
+    elif system == "Linux":
+        stable, state = linux_fingerprint(data_dir)
+    else:
+        sys.exit(f"machine: unsupported OS {system}; benchmark machines run Linux or macOS")
+    rustc = run("rustc", "--version")
+    state |= {
+        "data_dir": str(data_dir),
+        "data_dir_free_bytes": shutil.disk_usage(existing_dir(data_dir)).free,
+        "load_average_1m": os.getloadavg()[0],
+    }
+    return {
+        "taken_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+        "stable": stable,
+        "state": state,
+        "toolchain": {"rustc": rustc.strip() if rustc else None, "python": platform.python_version()},
+    }
+
+
+def check(fp: dict, profile: str, need_bytes: int) -> list[tuple[str, str, str]]:
+    """Returns (status, rule, fix) rows; status is PASS, FAIL, or INFO."""
+    st, rows = fp["state"], []
+
+    def rule(ok: bool | None, name: str, fix: str) -> None:
+        rows.append(("INFO" if ok is None else "PASS" if ok else "FAIL", name, "" if ok else fix))
+
+    load_limit = 1.0
+    rule(st["load_average_1m"] <= load_limit, f"1-minute load average {st['load_average_1m']:.2f} <= {load_limit}",
+         "stop background work (builds, indexing, syncing, browsers) and wait a minute")
+    rule(st["data_dir_free_bytes"] >= need_bytes,
+         f"{st['data_dir_free_bytes'] / 2**30:.0f} GiB free in the data dir >= {need_bytes / 2**30:.0f} GiB",
+         "free space or point HOPGRAPH_DATA at a larger NVMe volume")
+
+    if "governors" in st:  # Linux
+        rule(st["governors"] == ["performance"], f"CPU governor is performance (now {st['governors']})",
+             "sudo cpupower frequency-set -g performance")
+        want_boost = profile == "acceptance"
+        boost_fix = (
+            "echo 0 | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo  # or: echo 1 > .../cpufreq/boost"
+            if want_boost
+            else "echo 1 | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo  # or: echo 0 > .../cpufreq/boost"
+        )
+        rule(None if st["boost"] is None else st["boost"] == want_boost,
+             f"turbo/boost {'on' if want_boost else 'off'} for the {profile} profile (now {st['boost']})", boost_fix)
+        rule(st["swap_total_bytes"] == 0, "swap is off", "sudo swapoff -a  # and remove swap from /etc/fstab")
+        rule(st["perf_event_paranoid"] <= 1, f"perf_event_paranoid {st['perf_event_paranoid']} <= 1 (hardware counters)",
+             "echo 1 | sudo tee /proc/sys/kernel/perf_event_paranoid")
+        rule(st["on_ac_power"], "on AC power", "plug in the power adapter")
+    else:  # macOS
+        rule(st["power_source"] == "AC Power", f"on AC power (now {st['power_source']})", "plug in the power adapter")
+        rule(st["low_power_mode"] is False, "Low Power Mode is off", "sudo pmset -a lowpowermode 0")
+        rule(not st["thermal_warning"], "no thermal or performance warning recorded", "let the machine cool down")
+        rule(not st["spotlight_indexing"], "Spotlight indexing is off for the data volume",
+             f"sudo mdutil -i off {existing_dir(Path(st['data_dir']))}")
+    return rows
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    fp_cmd = sub.add_parser("fingerprint", help="print a JSON fingerprint")
+    check_cmd = sub.add_parser("check", help="check benchmark hygiene; exit 1 on failure")
+    for cmd in (fp_cmd, check_cmd):
+        cmd.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    check_cmd.add_argument("--profile", choices=("acceptance", "gate"), default="acceptance",
+                           help="acceptance: turbo on, as users run; gate: turbo off, lowest noise")
+    check_cmd.add_argument("--need-gb", type=float, default=0, help="required free space in the data dir")
+    args = parser.parse_args()
+
+    fp = fingerprint(args.data_dir)
+    if args.command == "fingerprint":
+        json.dump(fp, sys.stdout, indent=2)
+        print()
+        return
+    rows = check(fp, args.profile, int(args.need_gb * 2**30))
+    for status, name, fix in rows:
+        print(f"{status:4}  {name}" + (f"\n      fix: {fix}" if fix else ""))
+    failed = sum(status == "FAIL" for status, _, _ in rows)
+    print(f"{fp['stable']['cpu']['model']}: {failed} failing rule(s), profile {args.profile}")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
