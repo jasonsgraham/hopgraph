@@ -1,0 +1,339 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jasonsgraham/hopgraph/specs/ingest-spec.schema.json",
+  "title": "HopGraph ingest spec, version 1",
+  "description": "Normative prose: specs/ingest-spec.md. This schema checks structure; cross-field rules (references, role-specific requirements) are listed in the prose under Validation.",
+  "type": "object",
+  "required": ["spec_version", "inputs"],
+  "additionalProperties": false,
+  "properties": {
+    "spec_version": { "const": 1 },
+    "description": { "type": "string" },
+    "inputs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/input" } },
+    "namespaces": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/namespace" }
+    },
+    "relationship_types": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/relationship_type" }
+    },
+    "options": { "$ref": "#/$defs/options" }
+  },
+  "$defs": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[^\\u0000]+$" },
+    "column_ref": {
+      "description": "Column name, 0-based position, or (JSON Lines) a path as an array of keys.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "integer", "minimum": 0 },
+        { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      ]
+    },
+    "type_name": {
+      "type": "string",
+      "pattern": "^(bool|integer|int8|int16|int32|int64|uint8|uint16|uint32|uint64|float32|float64|string|dictionary|date|timestamp|timestamp_tz|duration|decimal\\(\\d+,\\s*\\d+\\)|list<.+>|struct<.+>)$"
+    },
+    "type_decl": {
+      "oneOf": [
+        { "$ref": "#/$defs/type_name" },
+        {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "$ref": "#/$defs/type_name" },
+            "format": { "type": "string", "minLength": 1 },
+            "timezone": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "feature_columns": {
+      "oneOf": [
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/column_ref" } },
+        {
+          "type": "object",
+          "required": ["prefix"],
+          "additionalProperties": false,
+          "properties": { "prefix": { "type": "string", "minLength": 1 } }
+        },
+        {
+          "type": "object",
+          "required": ["from", "to"],
+          "additionalProperties": false,
+          "properties": { "from": { "$ref": "#/$defs/column_ref" }, "to": { "$ref": "#/$defs/column_ref" } }
+        }
+      ]
+    },
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include": {
+          "oneOf": [
+            { "const": "all" },
+            { "type": "array", "items": { "$ref": "#/$defs/column_ref" } }
+          ]
+        },
+        "exclude": { "type": "array", "items": { "$ref": "#/$defs/column_ref" } },
+        "rename": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/name" }
+        },
+        "types": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/type_decl" }
+        },
+        "features": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["columns"],
+            "additionalProperties": false,
+            "properties": {
+              "columns": { "$ref": "#/$defs/feature_columns" },
+              "type": { "enum": ["float32", "float64", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"] }
+            }
+          }
+        }
+      }
+    },
+    "rel_type_ref": {
+      "oneOf": [
+        { "$ref": "#/$defs/name" },
+        {
+          "type": "object",
+          "required": ["column"],
+          "additionalProperties": false,
+          "properties": { "column": { "$ref": "#/$defs/column_ref" } }
+        }
+      ]
+    },
+    "label_ref": {
+      "oneOf": [
+        { "$ref": "#/$defs/name" },
+        { "type": "array", "items": { "$ref": "#/$defs/name" } },
+        {
+          "type": "object",
+          "required": ["column"],
+          "additionalProperties": false,
+          "properties": {
+            "column": { "$ref": "#/$defs/column_ref" },
+            "separator": { "type": ["string", "null"], "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "node_mapping": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/column_ref" },
+        "id_namespace": { "$ref": "#/$defs/name" },
+        "label": { "$ref": "#/$defs/label_ref" },
+        "properties": { "$ref": "#/$defs/properties" }
+      }
+    },
+    "edge_mapping": {
+      "type": "object",
+      "properties": {
+        "source": { "$ref": "#/$defs/column_ref" },
+        "target": { "$ref": "#/$defs/column_ref" },
+        "source_namespace": { "$ref": "#/$defs/name" },
+        "target_namespace": { "$ref": "#/$defs/name" },
+        "type": { "$ref": "#/$defs/rel_type_ref" },
+        "edge_id": { "$ref": "#/$defs/column_ref" },
+        "properties": { "$ref": "#/$defs/properties" },
+        "on_missing_endpoint": { "enum": ["create", "skip", "fail"] }
+      }
+    },
+    "node_key": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["by", "column"],
+          "additionalProperties": false,
+          "properties": {
+            "by": { "const": "id" },
+            "column": { "$ref": "#/$defs/column_ref" },
+            "namespace": { "$ref": "#/$defs/name" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["by", "input"],
+          "additionalProperties": false,
+          "properties": { "by": { "const": "row_of" }, "input": { "$ref": "#/$defs/name" } }
+        },
+        {
+          "type": "object",
+          "required": ["by"],
+          "additionalProperties": false,
+          "properties": {
+            "by": { "const": "logical_id" },
+            "namespace": { "$ref": "#/$defs/name" },
+            "first": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "edge_key": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["by", "column"],
+          "additionalProperties": false,
+          "properties": { "by": { "const": "edge_id" }, "column": { "$ref": "#/$defs/column_ref" } }
+        },
+        {
+          "type": "object",
+          "required": ["by", "source", "target"],
+          "additionalProperties": false,
+          "properties": {
+            "by": { "const": "endpoints" },
+            "source": { "$ref": "#/$defs/column_ref" },
+            "target": { "$ref": "#/$defs/column_ref" },
+            "source_namespace": { "$ref": "#/$defs/name" },
+            "target_namespace": { "$ref": "#/$defs/name" },
+            "type": { "$ref": "#/$defs/name" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["by", "input"],
+          "additionalProperties": false,
+          "properties": { "by": { "const": "row_of" }, "input": { "$ref": "#/$defs/name" } }
+        }
+      ]
+    },
+    "csv": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delimiter": {
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 1 },
+            { "const": "whitespace" }
+          ]
+        },
+        "quote": { "type": ["string", "null"], "minLength": 1, "maxLength": 1 },
+        "escape": { "type": ["string", "null"], "minLength": 1, "maxLength": 1 },
+        "header": { "type": "boolean" },
+        "comment": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "null_tokens": { "type": "array", "items": { "type": "string" } },
+        "skip_rows": { "type": "integer", "minimum": 0 },
+        "ragged_rows": { "enum": ["error", "pad"] }
+      }
+    },
+    "array": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "member": { "type": "string", "minLength": 1 },
+        "layout": { "enum": ["auto", "2xE", "Ex2"] }
+      }
+    },
+    "resolved_file": {
+      "type": "object",
+      "required": ["path", "size", "mtime", "fingerprint"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 },
+        "mtime": { "type": "string" },
+        "fingerprint": { "type": "string" }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "description": { "type": "string" },
+        "role": { "enum": ["edges", "adjacency", "nodes", "node_features", "edge_features", "mixed"] },
+        "path": {
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          ]
+        },
+        "frame": { "$ref": "#/$defs/name" },
+        "format": { "enum": ["auto", "csv", "jsonl", "parquet", "arrow", "npy", "npz"] },
+        "compression": { "enum": ["auto", "none", "gzip", "zstd"] },
+        "mode": { "enum": ["attach", "import"] },
+        "csv": { "$ref": "#/$defs/csv" },
+        "array": { "$ref": "#/$defs/array" },
+        "property": { "$ref": "#/$defs/name" },
+
+        "source": { "$ref": "#/$defs/column_ref" },
+        "target": { "$ref": "#/$defs/column_ref" },
+        "source_namespace": { "$ref": "#/$defs/name" },
+        "target_namespace": { "$ref": "#/$defs/name" },
+        "type": { "$ref": "#/$defs/rel_type_ref" },
+        "edge_id": { "$ref": "#/$defs/column_ref" },
+        "on_missing_endpoint": { "enum": ["create", "skip", "fail"] },
+
+        "id": { "$ref": "#/$defs/column_ref" },
+        "id_namespace": { "$ref": "#/$defs/name" },
+        "label": { "$ref": "#/$defs/label_ref" },
+
+        "key": { "anyOf": [{ "$ref": "#/$defs/node_key" }, { "$ref": "#/$defs/edge_key" }] },
+        "on_missing_key": { "enum": ["fail", "skip"] },
+
+        "properties": { "$ref": "#/$defs/properties" },
+
+        "discriminator": {
+          "type": "object",
+          "required": ["column", "node_value", "edge_value"],
+          "additionalProperties": false,
+          "properties": {
+            "column": { "$ref": "#/$defs/column_ref" },
+            "node_value": { "type": "string" },
+            "edge_value": { "type": "string" }
+          }
+        },
+        "node_records": { "allOf": [{ "$ref": "#/$defs/node_mapping" }], "unevaluatedProperties": false },
+        "edge_records": { "allOf": [{ "$ref": "#/$defs/edge_mapping" }], "unevaluatedProperties": false },
+
+        "resolved_files": { "type": "array", "items": { "$ref": "#/$defs/resolved_file" } }
+      },
+      "oneOf": [
+        { "required": ["path"], "not": { "required": ["frame"] } },
+        { "required": ["frame"], "not": { "required": ["path"] } }
+      ]
+    },
+    "namespace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id_type": { "enum": ["int64", "uint64", "string"] },
+        "id_property": { "$ref": "#/$defs/name" },
+        "implicit_label": { "oneOf": [{ "$ref": "#/$defs/name" }, { "type": "null" }] },
+        "dense_ids": { "enum": ["auto", "off"] }
+      }
+    },
+    "relationship_type": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "directed": { "type": "boolean" },
+        "duplicates": { "enum": ["keep", "dedupe"] }
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reorder": { "enum": ["none", "degree", "bfs"] },
+        "topology_encoding": { "enum": ["compressed", "fixed"] },
+        "id_width": { "enum": ["auto", "u32", "u64"] },
+        "on_error": { "enum": ["fail", "skip"] },
+        "rejects_directory": { "type": ["string", "null"] },
+        "allow_node_only": { "type": "boolean" }
+      }
+    }
+  }
+}
