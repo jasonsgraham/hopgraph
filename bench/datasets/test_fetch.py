@@ -1,4 +1,4 @@
-"""Tests for bench/datasets/fetch: python3 -m unittest discover -s bench/datasets -v"""
+"""Tests for bench/datasets/fetch and edgelist.py: python3 -m unittest discover -s bench/datasets -v"""
 
 import hashlib
 import http.server
@@ -6,12 +6,17 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import struct
+import sys
+import tarfile
 import tempfile
 import threading
 import unittest
 import zipfile
 from pathlib import Path
+
+import edgelist
 
 HERE = Path(__file__).resolve().parent
 _loader = importlib.machinery.SourceFileLoader("fetch", str(HERE / "fetch"))
@@ -117,25 +122,25 @@ class LockPins(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.file = self.tmp / "f.txt"
-        self.file.write_text("1,2\n")
+        self.file.write_text("1,2\n", encoding="utf-8")
 
     def test_unpinned_path_fails_without_pin_and_is_recorded_with_it(self):
         with self.assertRaisesRegex(fetch.FetchError, "not pinned"):
             fetch.Lock(self.tmp / "l.json", pin=False).check("f.txt", self.file)
         fetch.Lock(self.tmp / "l.json", pin=True).check("f.txt", self.file)
-        entry = json.loads((self.tmp / "l.json").read_text())["entries"]["f.txt"]
+        entry = json.loads((self.tmp / "l.json").read_text(encoding="utf-8"))["entries"]["f.txt"]
         self.assertEqual(entry, {"size": 4, "sha256": hashlib.sha256(b"1,2\n").hexdigest()})
 
     def test_mismatch_fails_even_with_pin(self):
         fetch.Lock(self.tmp / "l.json", pin=True).check("f.txt", self.file)
-        self.file.write_text("1,3\n")
+        self.file.write_text("1,3\n", encoding="utf-8")
         with self.assertRaisesRegex(fetch.FetchError, "does not match"):
             fetch.Lock(self.tmp / "l.json", pin=True).check("f.txt", self.file)
 
     def test_directory_tree_hash_covers_names_and_contents(self):
         d = self.tmp / "d"
         (d / "sub").mkdir(parents=True)
-        (d / "sub" / "a").write_text("x")
+        (d / "sub" / "a").write_text("x", encoding="utf-8")
         before = fetch.digest(d)
         (d / "sub" / "a").rename(d / "sub" / "b")
         self.assertNotEqual(fetch.digest(d)["tree_sha256"], before["tree_sha256"])
@@ -144,7 +149,7 @@ class LockPins(unittest.TestCase):
     def test_tree_hash_ignores_macos_metadata_files(self):
         d = self.tmp / "m"
         d.mkdir()
-        (d / "a").write_text("x")
+        (d / "a").write_text("x", encoding="utf-8")
         before = fetch.digest(d)
         (d / ".DS_Store").write_bytes(b"\0")
         (d / "._a").write_bytes(b"\0")
@@ -158,19 +163,23 @@ def npy(values, shape, descr="<i8", fortran=False) -> bytes:
     return b"\x93NUMPY\x01\x00" + struct.pack("<H", len(header)) + header + struct.pack(f"<{len(values)}{code}", *values)
 
 
+def write_npz(path: Path, data: bytes, compression=zipfile.ZIP_STORED) -> Path:
+    with zipfile.ZipFile(path, "w", compression) as z:
+        z.writestr("node_feat.npy", npy([1, 2], (2,)))
+        z.writestr("edge_index.npy", data)
+    return path
+
+
 class NpzEdges(unittest.TestCase):
     SRC = tuple(range(2500))
     DST = tuple((7 * i + 3) % 2500 for i in range(2500))
     EXPECTED = "".join(f"{s},{d}\n" for s, d in zip(SRC, DST))
 
-    def convert(self, data: bytes, compression=zipfile.ZIP_STORED) -> str:
+    def convert(self, data: bytes, compression=zipfile.ZIP_STORED, **kwargs) -> str:
         tmp = Path(tempfile.mkdtemp())
-        with zipfile.ZipFile(tmp / "g.npz", "w", compression) as z:
-            z.writestr("node_feat.npy", npy([1, 2], (2,)))
-            z.writestr("edge_index.npy", data)
-        n = fetch.npz_edges(tmp / "g.npz", "edge_index", tmp / "edges.csv", batch=1000)
-        self.assertEqual(n, 2500)
-        return (tmp / "edges.csv").read_text()
+        npz = write_npz(tmp / "g.npz", data, compression)
+        edgelist.npz_edges(npz, "edge_index", tmp / "edges.csv", batch=1000, **kwargs)
+        return (tmp / "edges.csv").read_bytes().decode("utf-8")
 
     def test_2xE_c_order_stored_and_compressed(self):
         data = npy(self.SRC + self.DST, (2, 2500))
@@ -187,11 +196,68 @@ class NpzEdges(unittest.TestCase):
         self.assertEqual(self.convert(npy(self.SRC + self.DST, (2500, 2), "<u4", fortran=True)), self.EXPECTED)
 
     def test_rejects_non_edge_shapes_and_float_dtypes(self):
-        with self.assertRaisesRegex(fetch.FetchError, "not 2xE"):
+        with self.assertRaisesRegex(edgelist.EdgeListError, "not 2xE"):
             self.convert(npy(list(range(9)), (3, 3)))
         bad = npy(self.SRC + self.DST, (2, 2500)).replace(b"'<i8'", b"'<f8'")
-        with self.assertRaisesRegex(fetch.FetchError, "unsupported dtype"):
+        with self.assertRaisesRegex(edgelist.EdgeListError, "unsupported dtype"):
             self.convert(bad)
+
+    def test_every_executor_matches_serial_output_byte_for_byte(self):
+        # 30 batches of 1,000 edges, in both memory layouts, through every executor this
+        # interpreter offers (specs/python-runtime.md, Testing).
+        n = 30_000
+        src = list(range(n))
+        dst = [(i * 7919) % n for i in range(n)]
+        planar = npy(src + dst, (2, n))
+        interleaved = npy([v for p in zip(src, dst) for v in p], (n, 2))
+        for data in (planar, interleaved):
+            serial = self.convert(data, kind="serial")
+            for kind in edgelist.available_kinds():
+                with self.subTest(kind=kind, layout="planar" if data is planar else "interleaved"):
+                    self.assertEqual(self.convert(data, kind=kind, workers=4), serial)
+
+    def test_auto_executor_follows_the_runtime_gil_state(self):
+        gil = getattr(sys, "_is_gil_enabled", lambda: True)()
+        expected = "thread" if not gil else "interpreter" if sys.version_info >= (3, 14) else "process"
+        self.assertEqual(edgelist.executor_kind(), expected)
+
+
+class Untar(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "src" / "static").mkdir(parents=True)
+        (self.tmp / "src" / "static" / "tag.csv").write_text("id|name\n1|Kùzu\n", encoding="utf-8")
+
+    def archive(self, mode: str, name: str) -> Path:
+        path = self.tmp / name
+        with tarfile.open(path, mode) as tar:
+            tar.add(self.tmp / "src" / "static", arcname="static")
+        return path
+
+    def extract(self, archive: Path) -> str:
+        step = {"input": archive.name, "output": "out"}
+        fetch.step_untar(self.tmp, step, 1)
+        return (self.tmp / "out" / "static" / "tag.csv").read_text(encoding="utf-8")
+
+    @unittest.skipUnless(hasattr(tarfile, "ZstdError") or sys.version_info >= (3, 14), "zstd in tarfile needs Python 3.14+")
+    def test_stdlib_reads_tar_zst(self):
+        try:
+            archive = self.archive("w:zst", "a.tar.zst")
+        except tarfile.CompressionError:
+            self.skipTest("this Python was built without zstd")
+        self.assertEqual(self.extract(archive), "id|name\n1|Kùzu\n")
+
+    @unittest.skipUnless(shutil.which("tar"), "needs a system tar")
+    def test_falls_back_to_system_tar_when_python_lacks_the_codec(self):
+        archive = self.archive("w", "a.tar")
+        real_open = tarfile.open
+        def no_codec(*args, **kwargs):
+            raise tarfile.CompressionError("zstd module is not available")
+        tarfile.open = no_codec
+        try:
+            self.assertEqual(self.extract(archive), "id|name\n1|Kùzu\n")
+        finally:
+            tarfile.open = real_open
 
 
 if __name__ == "__main__":
