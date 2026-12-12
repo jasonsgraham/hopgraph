@@ -29,7 +29,7 @@ $ bench/datasets/fetch twitter-2010 com-Orkut                    # specific data
 Data goes to `$HOPGRAPH_DATA` (default `bench/data/`, which is not committed). Everything already present is re-hashed and verified, so rerunning `fetch` checks a cache; deleting a file or directory makes `fetch` reproduce it.
 
 - **Downloads** use 8 parallel HTTP range requests (`--jobs`), because SNAP serves about 1 MB/s per connection. Interrupted downloads resume from `*.part`.
-- **Conversions** produce text where the source isn't text: `npz-edges` writes papers100M's `edge_index` as a `src,dst` edge list (about 7 minutes and 29 GB). OGB zips are extracted with their CRC-32s checked. SNAP files are already text edge lists and are used as downloaded; the edge-list ingest reads gzip directly.
+- **Conversions** produce text where the source isn't text: `npz-edges` writes papers100M's `edge_index` as a `src,dst` edge list (about 7 minutes and 29 GB). OGB zips are extracted with their CRC-32s checked. SNAP files are text edge lists, which the edge-list ingest reads as gzip directly; `gunzip` also keeps plain copies of soc-LiveJournal1 and com-Orkut for scan and parsing benchmarks, whose targets are set on uncompressed text.
 - **LDBC SNB SF1** is loaded into Kùzu 0.11.3 with [`kuzu-ldbc-sf1.cypher`](kuzu-ldbc-sf1.cypher) (Kùzu's own LDBC schema) and exported twice with `EXPORT DATABASE`: as Parquet (`kuzu-export-parquet/`) and as CSV with headers (`kuzu-export-csv/`). Loading and export run on one thread, which makes the export byte-for-byte reproducible.
 
 ## Pinning

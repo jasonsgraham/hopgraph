@@ -16,12 +16,13 @@ needs kuzu==0.11.3 from bench/datasets/requirements.txt.
 from __future__ import annotations
 
 __lazy_modules__ = [
-    "argparse", "concurrent.futures", "edgelist", "hashlib", "json", "shutil", "subprocess", "tarfile",
+    "argparse", "concurrent.futures", "edgelist", "gzip", "hashlib", "json", "shutil", "subprocess", "tarfile",
     "threading", "tomllib", "urllib.error", "urllib.request", "zipfile",
 ]
 
 import argparse
 import concurrent.futures
+import gzip
 import hashlib
 import json
 import os
@@ -230,6 +231,18 @@ def step_unzip(data: Path, step: dict, _jobs: int) -> None:
     tmp.replace(out)
 
 
+def step_gunzip(data: Path, step: dict, _jobs: int) -> None:
+    out = data / step["output"]
+    tmp = out.with_name(out.name + ".tmp")
+    try:
+        with gzip.open(data / step["input"]) as src, open(tmp, "wb") as dst:  # gzip checks the CRC-32 at the end
+            shutil.copyfileobj(src, dst, 8 * 2**20)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    tmp.replace(out)
+
+
 def step_untar(data: Path, step: dict, _jobs: int) -> None:
     out = data / step["output"]
     tmp = staging(out)
@@ -296,7 +309,10 @@ def staging(out: Path) -> Path:
     return tmp
 
 
-STEPS = {"unzip": step_unzip, "untar": step_untar, "npz-edges": step_npz_edges, "kuzu-ldbc": step_kuzu_ldbc}
+STEPS = {
+    "unzip": step_unzip, "gunzip": step_gunzip, "untar": step_untar, "npz-edges": step_npz_edges,
+    "kuzu-ldbc": step_kuzu_ldbc,
+}
 
 
 def step_outputs(step: dict) -> list[str]:

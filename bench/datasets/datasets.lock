@@ -5,6 +5,10 @@
       "size": 9371322431,
       "sha256": "2efc60acf958220467b0bfc4ffcd2be9f46804dbfd9899e9796204d0ee41a5c6"
     },
+    "com-Orkut/com-orkut.ungraph.txt": {
+      "size": 1769771950,
+      "sha256": "4ab39e4ab7eb7b0f9e653da09e947abbccf6aa271bdf4c7707ad3f5aa5909ab8"
+    },
     "com-Orkut/com-orkut.ungraph.txt.gz": {
       "size": 447251958,
       "sha256": "f73e33fb685f411a10c952f2ba3ea788380b91a17bc636e38da1a23f6c6b2bc6"
@@ -58,6 +62,10 @@
     "ogbn-products/products.zip": {
       "size": 1480993786,
       "sha256": "5ea0a112edaec2141c0a2a612dd4aed58df97ff3e1ab1a0ca8238f43cbbb50a8"
+    },
+    "soc-LiveJournal1/soc-LiveJournal1.txt": {
+      "size": 1080598042,
+      "sha256": "4bfdd9975179fbf180619b99989bc9f4a25e9371a6c8c853f1c5c611240c071b"
     },
     "soc-LiveJournal1/soc-LiveJournal1.txt.gz": {
       "size": 259619239,
