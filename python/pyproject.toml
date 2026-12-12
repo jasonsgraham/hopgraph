@@ -12,6 +12,7 @@ dependencies = []
 classifiers = [
   "Development Status :: 1 - Planning",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: Free Threading :: 2 - Beta",
   "Programming Language :: Rust",
   "Topic :: Database",
 ]
