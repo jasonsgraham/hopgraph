@@ -1,0 +1,25 @@
+# M0-31 baseline for PLAN.md Performance Targets: BFS, SSSP, PageRank, connected components, triangle count within 1.5x of GAPBS.
+description = "GAPBS sssp on soc-LiveJournal1, 8 OpenMP threads (kernel time from GAPBS's Trial Time)"
+system = "gapbs"
+suites = ["baselines"]
+version_command = ["git", "-C", "bench/baselines/gapbs", "rev-parse", "HEAD"]
+command = ["bench/baselines/gapbs/sssp", "-f", "{input.edges}", "-n", "1", "-r", "0"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.el"
+
+[work]
+edges = "soc-LiveJournal1"
+
+[env]
+OMP_NUM_THREADS = "{threads}"
+
+[report.stdout]
+kernel_s = "^Trial Time:\\s+([0-9.]+)"
+read_s = "^Read Time:\\s+([0-9.]+)"
+build_s = "^Build Time:\\s+([0-9.]+)"

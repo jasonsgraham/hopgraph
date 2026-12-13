@@ -1,0 +1,21 @@
+# M0-31 baseline for PLAN.md Performance Targets: PageRank, 20 iterations, Twitter-2010 (<= 2x NetworKit).
+description = "NetworKit pagerank on twitter-2010, 8 threads"
+system = "networkit"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "-c", "import networkit; print('networkit', networkit.__version__)"]
+command = ["bench/.venv/bin/python", "bench/baselines/networkit_run.py", "--algo", "pagerank", "--edges", "{input.edges}", "--directed", "--threads", "{threads}"]
+cache = ["cold"]
+reps = 1
+warmups = 0
+threads = 8
+timeout_s = 7200
+memory_limit_gb = 14
+
+[inputs]
+edges = "twitter-2010/twitter-2010.txt"
+
+[work]
+edges = "twitter-2010"
+
+[expect]
+outcomes = ["ok", "memory_limit"]

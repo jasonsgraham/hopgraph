@@ -1,0 +1,21 @@
+#!/bin/sh
+# Builds GAPBS (https://github.com/sbeamer/gapbs, BSD-3-Clause) at a pinned commit into
+# bench/baselines/gapbs/ (not committed), with OpenMP and GAPBS's own flags (-std=c++11 -O3).
+# macOS: Apple clang + Homebrew libomp (`brew install libomp`). Linux: g++ -fopenmp.
+set -eu
+COMMIT=941462c7c42e786e4e006a9211b0576ef78d23f7  # master, 2026-10-13
+DIR="$(cd "$(dirname "$0")" && pwd)/gapbs"
+if [ ! -d "$DIR/.git" ]; then
+  git clone -q https://github.com/sbeamer/gapbs "$DIR"
+fi
+git -C "$DIR" fetch -q origin "$COMMIT"
+git -C "$DIR" checkout -q --detach "$COMMIT"
+KERNELS="bfs sssp pr cc tc"
+case "$(uname -s)" in
+  Darwin)
+    OMP="$(brew --prefix libomp)"
+    make -C "$DIR" -s CXX=clang++ PAR_FLAG="-Xpreprocessor -fopenmp -I$OMP/include -L$OMP/lib -lomp" $KERNELS ;;
+  *)
+    make -C "$DIR" -s $KERNELS ;;
+esac
+echo "gapbs $COMMIT: $(cd "$DIR" && ls $KERNELS | tr '\n' ' ')"

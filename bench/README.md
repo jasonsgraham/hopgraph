@@ -8,7 +8,8 @@ The benchmark harness, scenarios, dataset scripts, and results history. It is bu
 | Dataset scripts ([`datasets/`](datasets/README.md)) | M0-07 [#7](https://github.com/jasonsgraham/hopgraph/issues/7) |
 | Harness core ([`harness.md`](harness.md): `run`, `report`, [`scenarios/`](scenarios/), [`targets.toml`](targets.toml), `results/history/`) | M0-15 [#13](https://github.com/jasonsgraham/hopgraph/issues/13) |
 | CI performance-regression gate | M0-18 [#36](https://github.com/jasonsgraham/hopgraph/issues/36) |
-| Baselines | M0-30 to M0-34 |
+| Algorithm baselines: NetworKit, GAPBS, igraph ([`baselines/`](baselines/README.md)) | M0-31 [#23](https://github.com/jasonsgraham/hopgraph/issues/23) |
+| Other baselines: DuckDB, GDS, Kùzu and LadybugDB, PyG | M0-30, M0-32 to M0-34 |
 
 ## Contract with CI
 

@@ -1,0 +1,17 @@
+# M0-31 baseline for PLAN.md Performance Targets: PageRank, WCC, Louvain, Leiden, k-core, triangle count, label propagation within 1.25x of NetworKit.
+description = "NetworKit label-propagation on com-Orkut, 8 threads"
+system = "networkit"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "-c", "import networkit; print('networkit', networkit.__version__)"]
+command = ["bench/.venv/bin/python", "bench/baselines/networkit_run.py", "--algo", "label-propagation", "--edges", "{input.edges}", "--threads", "{threads}"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+edges = "com-Orkut/com-orkut.ungraph.txt"
+
+[work]
+edges = "com-Orkut"

@@ -7,7 +7,13 @@
 #   { metric, max } / { metric, min }                       absolute bound
 #   { metric, max_ratio | min_ratio, baseline, [baseline_machine] }
 #                                                           ratio to a baseline scenario's median
-# Rows without checks compare against baselines that M0-30 to M0-34 add; their checks come with
+#   { metric, max_ratio | min_ratio, baseline_system, [baseline_machine] }
+#                                                           the same, against the scenario named like
+#                                                           the measured one with its system swapped
+#                                                           (hopgraph-wcc-com-Orkut -> gapbs-wcc-com-Orkut;
+#                                                           a list tries each system in order)
+# Algorithm rows compare `reported.kernel_s`: algorithm time, without loading the graph. Rows
+# without checks compare against baselines that M0-30, M0-32 to M0-34 add; their checks come with
 # those scenarios. Memory and size bounds read PLAN's "GB" as GiB (2^30 bytes).
 
 [[target]]
@@ -103,51 +109,63 @@ scenarios = []
 scenario = "PageRank, 20 iterations"
 dataset = "Twitter-2010 on 16 GB"
 target = "≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine"
-needs = "M5 analytics; NetworKit baseline on the secondary machine (M0-31, #6)"
+needs = "M5 analytics; NetworKit on the secondary machine (#6); its ref-mac result is networkit-pagerank-twitter-2010"
 scenarios = []
 checks = [
-  { metric = "wall_s", max = 60 },
-  { metric = "wall_s", max_ratio = 2, baseline = "networkit-pagerank-twitter-2010", baseline_machine = "secondary" },
+  { metric = "reported.kernel_s", max = 60 },
+  { metric = "reported.kernel_s", max_ratio = 2, baseline = "networkit-pagerank-twitter-2010", baseline_machine = "secondary" },
 ]
 
 [[target]]
 scenario = "WCC"
 dataset = "com-Friendster on 16 GB"
 target = "≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine"
-needs = "M5 analytics; NetworKit baseline on the secondary machine (M0-31, #6)"
+needs = "M5 analytics; NetworKit on the secondary machine (#6); its ref-mac result is networkit-wcc-com-Friendster"
 scenarios = []
 checks = [
-  { metric = "wall_s", max = 60 },
-  { metric = "wall_s", max_ratio = 2, baseline = "networkit-wcc-com-friendster", baseline_machine = "secondary" },
+  { metric = "reported.kernel_s", max = 60 },
+  { metric = "reported.kernel_s", max_ratio = 2, baseline = "networkit-wcc-com-Friendster", baseline_machine = "secondary" },
 ]
 
 [[target]]
 scenario = "BFS, SSSP (delta-stepping), PageRank, connected components, triangle count"
 dataset = "soc-LiveJournal1 and com-Orkut (≈3.1M nodes, ≈117M edges), in RAM, 8 threads"
 target = "Within 1.5× of GAPBS"
-needs = "M5 analytics; GAPBS baselines (M0-31)"
+needs = "M5 analytics; baselines gapbs-{bfs,sssp,pagerank,wcc,triangles}-{soc-LiveJournal1,com-Orkut} (M0-31)"
 scenarios = []
+checks = [
+  { metric = "reported.kernel_s", max_ratio = 1.5, baseline_system = "gapbs" },
+]
 
 [[target]]
 scenario = "PageRank, WCC, Louvain, Leiden, k-core, triangle count, label propagation"
 dataset = "soc-LiveJournal1 and com-Orkut, in RAM, 8 threads"
 target = "Within 1.25× of NetworKit"
-needs = "M5 analytics; NetworKit baselines (M0-31)"
+needs = "M5 analytics; baselines networkit-<algorithm>-{soc-LiveJournal1,com-Orkut} (M0-31)"
 scenarios = []
+checks = [
+  { metric = "reported.kernel_s", max_ratio = 1.25, baseline_system = "networkit" },
+]
 
 [[target]]
 scenario = "Sampled betweenness and top-k closeness"
 dataset = "soc-LiveJournal1, same (ε, δ) or k"
 target = "Within 1.5× of NetworKit"
-needs = "M5 analytics; NetworKit baselines (M0-31)"
+needs = "M5 analytics; baselines networkit-{betweenness-sampled,closeness-topk,harmonic-topk}-soc-LiveJournal1 (M0-31)"
 scenarios = []
+checks = [
+  { metric = "reported.kernel_s", max_ratio = 1.5, baseline_system = "networkit" },
+]
 
 [[target]]
 scenario = "Remaining 0.1 algorithms"
 dataset = "soc-LiveJournal1"
 target = "Within 2× of NetworKit or igraph where they implement it"
-needs = "M5 analytics; NetworKit and igraph baselines (M0-31)"
+needs = "M5 analytics; baselines networkit-* and igraph-* on soc-LiveJournal1 (M0-31; coverage in bench/baselines/README.md)"
 scenarios = []
+checks = [
+  { metric = "reported.kernel_s", max_ratio = 2, baseline_system = ["networkit", "igraph"] },
+]
 
 [[target]]
 scenario = "Strong scaling, 1 → 8 threads"
