@@ -10,6 +10,7 @@ The harness runs **scenarios**, measures them the same way on every machine, app
 $ bench/run --list                              # scenarios, cache modes, suites
 $ bench/run scan-wc-livejournal                 # run and record (cold and warm)
 $ bench/run --suite nightly                     # every scenario in a suite (the nightly workflow)
+$ bench/run --suite baselines --wait-idle 30    # unattended: wait up to 30 min per run for hygiene to pass
 $ bench/run scan-wc-livejournal --cache warm --reps 2 --no-history   # try things out; records nothing
 $ bench/report > report.md                      # targets and latest runs, Markdown
 ```
