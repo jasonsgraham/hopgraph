@@ -102,6 +102,12 @@ class Measure(unittest.TestCase):
         self.assertEqual(m.exit_code, 3)
         self.assertGreater(m.user_s, 0)
 
+    def test_memory_limit_kills_the_tree_and_is_reported(self):
+        m = self.run_cmd("import time\nb = b'm' * (400 << 20)\ntime.sleep(30)", memory_limit=100 * MIB)
+        self.assertTrue(m.memory_limit_hit)
+        self.assertFalse(m.timed_out)
+        self.assertLess(m.wall_s, 10)  # killed when the sampler saw it, not after the 30 s sleep
+
     def test_parse_perf_csv(self):
         plain = "# started on x\n\n123456,,cycles,1000,100.00,,\n654321,,instructions,1000,100.00,5.3,insn per cycle\n"
         self.assertEqual(procs.parse_perf_csv(plain), ({"cycles": 123456, "instructions": 654321}, None))
@@ -182,6 +188,56 @@ class Scenarios(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(scenarios.ScenarioError, message):
                 scenarios.load(self.scenario(body))
 
+    def test_new_keys_are_validated(self):
+        base = 'description = "x"\nsystem = "y"\nsuites = []\ncommand = ["true"]\ncache = ["warm"]\n'
+        for extra, message in [
+            ('[report.stdout]\nkernel_s = "Time: [0-9.]+"\n', "exactly one capture group"),
+            ('[report.stdout]\nkernel_s = "Time: ([0-9.]+"\n', "report.stdout.kernel_s"),
+            ('[expect]\noutcomes = ["memory_limit"]\n', "includes \"ok\""),
+            ('[expect]\noutcomes = ["ok", "crash"]\n', "subset of"),
+            ("memory_limit_gb = -1\n", "positive number"),
+        ]:
+            with self.subTest(message=message), self.assertRaisesRegex(scenarios.ScenarioError, message):
+                scenarios.load(self.scenario(base + extra))
+
+    def tiny(self, body: str) -> scenarios.Scenario:
+        return scenarios.load(self.scenario(textwrap.dedent(f'''
+            description = "t"
+            system = "python"
+            suites = []
+            cache = ["warm"]
+            reps = 1
+            warmups = 0
+        ''') + textwrap.dedent(body)))
+
+    def test_stdout_metrics_are_reported(self):
+        py = sys.executable.replace("\\", "/")
+        s = self.tiny(f'''
+            command = ["{py}", "-c", "print('Read Time: 1.5'); print('Trial Time:  0.25')"]
+            [report.stdout]
+            kernel_s = '^Trial Time:\\s+([0-9.]+)'
+            read_s = '^Read Time:\\s+([0-9.]+)'
+        ''')
+        _, reps = runner.run_mode(s, "warm", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
+        self.assertEqual(reps[0]["reported"], {"kernel_s": 0.25, "read_s": 1.5})
+        missing = self.tiny(f'''
+            command = ["{py}", "-c", "print('nothing')"]
+            [report.stdout]
+            kernel_s = '^Trial Time:\\s+([0-9.]+)'
+        ''')
+        with self.assertRaisesRegex(runner.RunFailed, "not found in stdout"):
+            runner.run_mode(missing, "warm", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
+
+    def test_memory_limit_is_a_result_only_when_expected(self):
+        py = sys.executable.replace("\\", "/")
+        hog = f'command = ["{py}", "-c", "import time; b = b\'m\' * (400 << 20); time.sleep(30)"]\nmemory_limit_gb = 0.1\n'
+        allowed = self.tiny(hog + '[expect]\noutcomes = ["ok", "memory_limit"]\n')
+        _, reps = runner.run_mode(allowed, "warm", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
+        self.assertEqual(reps[0]["outcome"], "memory_limit")
+        self.assertGreater(reps[0]["peak_rss_bytes"], 100 * MIB)
+        with self.assertRaisesRegex(runner.RunFailed, "exceeded the 0.1 GiB memory limit"):
+            runner.run_mode(self.tiny(hog), "warm", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
+
     def test_run_records_measurements_work_and_reported_metrics(self):
         s = scenarios.load(self.scenario(self.base()))
         fields, reps = runner.run_mode(s, "warm", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
@@ -257,6 +313,23 @@ class Targets(unittest.TestCase):
         self.assertEqual(targets.evaluate(t, "m", {("m", "x", "warm"): run("x", 5), ("m", "b", "warm"): run("b", 3)})[0][1], "pass")
         self.assertEqual(targets.evaluate(t, "m", {("m", "x", "warm"): run("x", 7), ("m", "b", "warm"): run("b", 3)})[0][1], "FAIL")
         self.assertEqual(targets.evaluate(t, "m", {("m", "x", "warm"): run("x", 11), ("m", "b", "warm"): run("b", 10)})[0][1], "FAIL")
+
+    def test_baseline_system_swaps_the_system_prefix(self):
+        t = targets.Target("s", "d", "t", "n", scenarios=["hopgraph-pagerank-g"], checks=[
+            {"metric": "kernel", "max_ratio": 1.5, "baseline_system": ["gapbs", "networkit"]},
+        ])
+
+        def run(sid, v):
+            return {"run_id": f"r-{sid}", "summary": {"kernel": {"median": v}}}
+
+        mine = {("m", "hopgraph-pagerank-g", "warm"): run("h", 3)}
+        self.assertEqual(targets.evaluate(t, "m", mine)[0][1], "no result")
+        nk_only = mine | {("m", "networkit-pagerank-g", "warm"): run("n", 1)}
+        status, detail = targets.evaluate(t, "m", nk_only)[0][1:]
+        self.assertEqual(status, "FAIL")  # 3x networkit, the only measured baseline
+        self.assertIn("networkit-pagerank-g", detail)
+        both = nk_only | {("m", "gapbs-pagerank-g", "warm"): run("g", 2.5)}
+        self.assertEqual(targets.evaluate(t, "m", both)[0][1], "pass")  # gapbs is listed first
 
 
 class Recording(unittest.TestCase):

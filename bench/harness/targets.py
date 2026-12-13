@@ -15,7 +15,7 @@ from pathlib import Path
 BENCH = Path(__file__).resolve().parent.parent
 TARGETS = BENCH / "targets.toml"
 PLAN = BENCH.parent / "PLAN.md"
-_CHECK_KEYS = {"metric", "max", "min", "max_ratio", "min_ratio", "baseline", "baseline_machine"}
+_CHECK_KEYS = {"metric", "max", "min", "max_ratio", "min_ratio", "baseline", "baseline_system", "baseline_machine"}
 
 
 class TargetError(Exception):
@@ -59,7 +59,9 @@ def load(path: Path = TARGETS) -> list[Target]:
         for c in t.get("checks", []):
             bad = set(c) - _CHECK_KEYS
             bounds = {"max", "min", "max_ratio", "min_ratio"} & set(c)
-            if bad or "metric" not in c or len(bounds) != 1 or (("max_ratio" in c or "min_ratio" in c) != ("baseline" in c)):
+            ratio = "max_ratio" in c or "min_ratio" in c
+            baselines = len({"baseline", "baseline_system"} & set(c))
+            if bad or "metric" not in c or len(bounds) != 1 or baselines != (1 if ratio else 0):
                 raise TargetError(f"targets.toml target {i + 1} ({t.get('scenario')}): bad check {c}")
         out.append(Target(
             scenario_text=t["scenario"], dataset_text=t["dataset"], target_text=t["target"], needs=t["needs"],
@@ -90,17 +92,17 @@ def evaluate(t: Target, machine: str, latest: dict) -> list[tuple[str, str, str]
             value = run["summary"].get(c["metric"], {}).get("median")
             if value is None:
                 status, detail = "FAIL", f"{c['metric']} not measured"
-            elif "baseline" in c:
+            elif ratio_check(c):
                 base_machine = c.get("baseline_machine", machine)
-                base = latest.get((base_machine, c["baseline"], t.cache))
+                base_id, base = baseline_of(c, sid, base_machine, t.cache, latest)
                 if base is None or c["metric"] not in base["summary"]:
                     status = "no result" if status == "pass" else status
-                    details.append(f"no {c['baseline']} baseline on {base_machine}")
+                    details.append(f"no {base_id} baseline on {base_machine}")
                     continue
                 ratio = value / base["summary"][c["metric"]]["median"]
                 ok = ratio <= c["max_ratio"] if "max_ratio" in c else ratio >= c["min_ratio"]
                 bound = f"<= {c['max_ratio']}" if "max_ratio" in c else f">= {c['min_ratio']}"
-                detail = f"{c['metric']} {ratio:.3g}x {c['baseline']} ({bound})"
+                detail = f"{c['metric']} {ratio:.3g}x {base_id} ({bound})"
                 status = status if ok else "FAIL"
             else:
                 ok = value <= c["max"] if "max" in c else value >= c["min"]
@@ -110,3 +112,23 @@ def evaluate(t: Target, machine: str, latest: dict) -> list[tuple[str, str, str]
             details.append(detail)
         out.append((sid, status, "; ".join(details) + f" [{run['run_id']}]"))
     return out
+
+
+def ratio_check(c: dict) -> bool:
+    return "max_ratio" in c or "min_ratio" in c
+
+
+def baseline_of(c: dict, sid: str, machine: str, cache: str, latest: dict) -> tuple[str, dict | None]:
+    """The baseline run a ratio check compares with. `baseline` names a scenario; `baseline_system`
+    (one system or a list, first measured wins) swaps the measured scenario's system prefix:
+    `hopgraph-pagerank-com-Orkut` against `networkit-pagerank-com-Orkut`."""
+    if "baseline" in c:
+        return c["baseline"], latest.get((machine, c["baseline"], cache))
+    systems = c["baseline_system"] if isinstance(c["baseline_system"], list) else [c["baseline_system"]]
+    rest = sid.split("-", 1)[1] if "-" in sid else sid
+    ids = [f"{system}-{rest}" for system in systems]
+    for bid in ids:
+        run = latest.get((machine, bid, cache))
+        if run is not None:
+            return bid, run
+    return " or ".join(ids), None

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "argparse", "datetime", "harness", "hashlib", "importlib.machinery", "importlib.util", "json", "pathlib", "re",
-    "shutil", "subprocess",
+    "shutil", "subprocess", "time",
 ]
 
 import argparse
@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from harness import cache, history, procs
@@ -137,20 +138,33 @@ def run_mode(
             m = procs.run(
                 argv, env=env, cwd=REPO, stdout=raw / f"{label}.stdout", stderr=raw / f"{label}.stderr",
                 timeout_s=s.timeout_s, interval_s=s.sample_ms / 1000, counters=measured and s.counters,
+                memory_limit=s.memory_limit_bytes,
             )
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
-        if m.timed_out:
-            raise RunFailed(f"{rid} {label}: timed out after {s.timeout_s:g} s")
+        outcome = "timeout" if m.timed_out else "memory_limit" if m.memory_limit_hit else "ok"
+        if outcome not in s.expect_outcomes:
+            if outcome == "timeout":
+                raise RunFailed(f"{rid} {label}: timed out after {s.timeout_s:g} s")
+            limit = (s.memory_limit_bytes or 0) / 2**30
+            raise RunFailed(f"{rid} {label}: exceeded the {limit:g} GiB memory limit")
+        rep = m.as_dict()
+        rep["outcome"] = outcome
+        rep["reported"] = {}
+        if outcome != "ok":  # an expected failure is the result; there is no output to check
+            return rep
         if m.exit_code != s.expect_exit:
             tail = (raw / f"{label}.stderr").read_text(encoding="utf-8", errors="replace")[-2000:]
             raise RunFailed(f"{rid} {label}: exit code {m.exit_code}, expected {s.expect_exit}\n{tail}")
-        if s.expect_stdout is not None:
-            out = (raw / f"{label}.stdout").read_text(encoding="utf-8", errors="replace")
-            if not re.search(s.expect_stdout, out, re.MULTILINE):
-                raise RunFailed(f"{rid} {label}: stdout does not match {s.expect_stdout!r}: {out[:300]!r}")
-        rep = m.as_dict()
+        out = (raw / f"{label}.stdout").read_text(encoding="utf-8", errors="replace")
+        if s.expect_stdout is not None and not re.search(s.expect_stdout, out, re.MULTILINE):
+            raise RunFailed(f"{rid} {label}: stdout does not match {s.expect_stdout!r}: {out[:300]!r}")
         rep["reported"] = _read_metrics(metrics)
+        for name, pattern in s.report_stdout.items():
+            found = re.search(pattern, out, re.MULTILINE)
+            if found is None:
+                raise RunFailed(f"{rid} {label}: report.stdout.{name}: {pattern!r} not found in stdout")
+            rep["reported"][name] = float(found.group(1))
         return rep
 
     fields = {
@@ -221,6 +235,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--profile", choices=("acceptance", "gate"), default="acceptance", help="machine hygiene profile")
     p.add_argument("--data-dir", type=Path, default=Path(os.environ.get("HOPGRAPH_DATA", BENCH / "data")))
     p.add_argument("--no-history", action="store_true", help="measure without recording (no hygiene gate)")
+    p.add_argument("--wait-idle", type=float, default=0, metavar="MINUTES",
+                   help="before each run, wait up to this long for failing hygiene rules to pass (unattended sessions)")
     p.add_argument("--scenarios-dir", type=Path, default=scen.SCENARIOS, help=argparse.SUPPRESS)
     p.add_argument("--history-dir", type=Path, default=history.HISTORY, help=argparse.SUPPRESS)
     p.add_argument("--registry", type=Path, default=MACHINES, help=argparse.SUPPRESS)
@@ -255,11 +271,18 @@ def main(argv: list[str] | None = None) -> int:
     failures = 0
     for s in chosen:
         for mode in [m for m in s.cache if a.cache in (None, m)]:
-            fp = tool.fingerprint(a.data_dir)
-            machine_id, stale = identify(fp, a.registry)
-            hygiene = tool.check(fp, a.profile, 0)
-            git = git_state()
-            blockers = recording_blockers(fp, machine_id, stale, hygiene, git)
+            deadline = time.monotonic() + a.wait_idle * 60
+            while True:
+                fp = tool.fingerprint(a.data_dir)
+                machine_id, stale = identify(fp, a.registry)
+                hygiene = tool.check(fp, a.profile, 0)
+                git = git_state()
+                blockers = recording_blockers(fp, machine_id, stale, hygiene, git)
+                only_hygiene = all(b.startswith("hygiene: ") for b in blockers)
+                if not (record and blockers and only_hygiene and time.monotonic() < deadline):
+                    break
+                print(f"  waiting for an idle machine: {'; '.join(blockers)}", flush=True)
+                time.sleep(30)
             if record and blockers:
                 print("bench/run: not recording on this machine:\n  " + "\n  ".join(blockers)
                       + "\n(--no-history measures without recording)", file=sys.stderr)

@@ -46,6 +46,7 @@ class Measurement:
     cycles: int | None = None
     instructions: int | None = None
     counters: dict = field(default_factory=dict)  # source, complete, reason, and per-OS extras
+    memory_limit_hit: bool = False
 
     def as_dict(self) -> dict:
         return {k: v for k, v in self.__dict__.items()}
@@ -212,9 +213,10 @@ def parse_perf_csv(text: str) -> tuple[dict[str, int | None], str | None]:
 class _Sampler(threading.Thread):
     """Samples the tree under root every interval; the main thread joins it before reading."""
 
-    def __init__(self, root: int, interval_s: float, exclude_root: bool) -> None:
+    def __init__(self, root: int, interval_s: float, exclude_root: bool, limit: int | None = None, on_limit=None) -> None:
         super().__init__(daemon=True)
         self.root, self.interval_s, self.exclude_root = root, interval_s, exclude_root
+        self.limit, self.on_limit = limit, on_limit
         self.stop = threading.Event()
         self.peak = 0
         self.samples = 0
@@ -263,6 +265,8 @@ class _Sampler(threading.Thread):
             self.samples += 1
             self.peak = max(self.peak, total)
             self.max_processes = max(self.max_processes, seen)
+            if self.limit is not None and total > self.limit and self.on_limit is not None:
+                self.on_limit()
 
 
 def _mach_tick_s() -> float:
@@ -284,6 +288,7 @@ def run(
     timeout_s: float,
     interval_s: float = 0.01,
     counters: bool = True,
+    memory_limit: int | None = None,
 ) -> Measurement:
     if not (MAC or LINUX):
         raise RuntimeError("the harness measures on macOS and Linux only")
@@ -309,18 +314,22 @@ def run(
         start = time.perf_counter()
         proc = subprocess.Popen(wrapped, env=env, cwd=cwd, stdout=out, stderr=err, start_new_session=True)
     timed_out = threading.Event()
+    over_limit = threading.Event()
 
-    def kill() -> None:
-        timed_out.set()
+    def kill(flag: threading.Event) -> None:
+        flag.set()
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
 
-    timer = threading.Timer(timeout_s, kill)
+    timer = threading.Timer(timeout_s, kill, args=(timed_out,))
     timer.daemon = True
     timer.start()
-    sampler = _Sampler(proc.pid, interval_s, exclude_root=perf_out is not None)
+    # The memory limit stands in for a machine with that much RAM: a run that exceeds it is
+    # killed and recorded as such, instead of paging until the timeout.
+    sampler = _Sampler(proc.pid, interval_s, exclude_root=perf_out is not None, limit=memory_limit,
+                       on_limit=lambda: kill(over_limit))
     sampler.start()
 
     root_info = None
@@ -347,6 +356,7 @@ def run(
     m = Measurement(
         exit_code=proc.returncode,
         timed_out=timed_out.is_set(),
+        memory_limit_hit=over_limit.is_set(),
         wall_s=wall,
         user_s=usage.ru_utime,
         sys_s=usage.ru_stime,
