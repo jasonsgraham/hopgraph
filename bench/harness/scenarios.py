@@ -6,9 +6,10 @@ so a scenario can only read pinned data.
 
 from __future__ import annotations
 
-__lazy_modules__ = ["json", "tomllib", "types"]
+__lazy_modules__ = ["json", "re", "tomllib", "types"]
 
 import json
+import re
 import tomllib
 import types
 from dataclasses import dataclass, field
@@ -48,11 +49,16 @@ class Scenario:
     work_edges: int | str | None = None
     expect_exit: int = 0
     expect_stdout: str | None = None
+    expect_outcomes: list[str] = field(default_factory=lambda: ["ok"])
+    report_stdout: dict[str, str] = field(default_factory=dict)
+    memory_limit_bytes: int | None = None
 
+
+OUTCOMES = ("ok", "memory_limit", "timeout")
 
 _KEYS = {
     "description", "system", "suites", "command", "cache", "inputs", "version_command", "reps", "warmups",
-    "timeout_s", "sample_ms", "threads", "counters", "env", "work", "expect",
+    "timeout_s", "sample_ms", "threads", "counters", "env", "work", "expect", "report", "memory_limit_gb",
 }
 
 
@@ -90,8 +96,24 @@ def load(path: Path) -> Scenario:
     _need(work_edges is None or isinstance(work_edges, (int, str)), path,
           "`work.edges` is an edge count or a dataset name from datasets.toml")
     expect = raw.get("expect", {})
-    _need(isinstance(expect, dict) and set(expect) <= {"exit_code", "stdout_regex"}, path,
-          "`expect` has only `exit_code` and `stdout_regex`")
+    _need(isinstance(expect, dict) and set(expect) <= {"exit_code", "stdout_regex", "outcomes"}, path,
+          "`expect` has only `exit_code`, `stdout_regex`, and `outcomes`")
+    outcomes = expect.get("outcomes", ["ok"])
+    _need(_str_list(outcomes) and "ok" in outcomes and set(outcomes) <= set(OUTCOMES), path,
+          f"`expect.outcomes` includes \"ok\" and is a subset of {list(OUTCOMES)}")
+    report = raw.get("report", {})
+    _need(isinstance(report, dict) and set(report) <= {"stdout"}, path, "`report` has only `stdout`")
+    report_stdout = report.get("stdout", {})
+    _need(isinstance(report_stdout, dict) and all(isinstance(v, str) for v in report_stdout.values()), path,
+          "`report.stdout` maps metric names to regular expressions")
+    for name, pattern in report_stdout.items():
+        try:
+            groups = re.compile(pattern).groups
+        except re.error as e:
+            raise ScenarioError(f"{path.name}: report.stdout.{name}: {e}") from None
+        _need(groups == 1, path, f"`report.stdout.{name}` needs exactly one capture group (the number)")
+    limit = raw.get("memory_limit_gb")
+    _need(limit is None or (isinstance(limit, (int, float)) and limit > 0), path, "`memory_limit_gb` is a positive number")
     for key in ("reps", "warmups", "threads"):
         _need(key not in raw or (isinstance(raw[key], int) and raw[key] >= (1 if key != "warmups" else 0)), path,
               f"`{key}` is a positive integer")
@@ -103,7 +125,8 @@ def load(path: Path) -> Scenario:
         reps=raw.get("reps", 5), warmups=raw.get("warmups", 1), timeout_s=float(raw.get("timeout_s", 3600)),
         sample_ms=float(raw.get("sample_ms", 10)), threads=raw.get("threads"), counters=raw.get("counters", True),
         env=env, work_bytes=work_bytes, work_edges=work_edges, expect_exit=expect.get("exit_code", 0),
-        expect_stdout=expect.get("stdout_regex"),
+        expect_stdout=expect.get("stdout_regex"), expect_outcomes=outcomes, report_stdout=report_stdout,
+        memory_limit_bytes=None if limit is None else int(limit * 2**30),
     )
     lock = lock_entries()
     for name, rel in inputs.items():

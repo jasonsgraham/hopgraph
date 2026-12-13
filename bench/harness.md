@@ -40,10 +40,13 @@ One TOML file per scenario: `bench/scenarios/<id>.toml`, where `<id>` is the sce
 | `version_command` | | argv whose output is recorded as the measured system's version (baselines) |
 | `expect.exit_code` | | Required exit code (default 0) |
 | `expect.stdout_regex` | | Every repetition's stdout must match (multiline search); this is the correctness check |
+| `expect.outcomes` | | Outcomes recorded as results instead of failing the run: `["ok"]` (default), plus `"memory_limit"` and/or `"timeout"` |
+| `memory_limit_gb` | | Kill the process tree when its sampled non-file-backed memory exceeds this many GiB; the repetition's `outcome` is `memory_limit` |
+| `report.stdout` | | `name = "regex"` with one capture group: a number read from stdout and recorded as `reported.<name>` (for tools that only print their timings, like GAPBS) |
 
 Placeholders: `{input.<name>}` (absolute input path), `{data}` (the data directory), `{repo}`, `{scratch}` (an empty directory on the data volume, created per repetition and deleted after it), `{metrics}` (the metrics file path, also in `HOPGRAPH_BENCH_METRICS`), `{threads}`. Literal braces are doubled. Commands run from the repository root with `HOPGRAPH_DATA` set.
 
-**Reported metrics.** A command may write a JSON object of numbers to `$HOPGRAPH_BENCH_METRICS` (for example `{"p95_2hop_ms": 14.2, "bundle_bytes": 9.1e9}`). They are recorded per repetition as `reported.<name>` and summarized like measured metrics. Latency distributions, sizes, and quality numbers (recall, estimate error) come in this way.
+**Reported metrics.** A command may write a JSON object of numbers to `$HOPGRAPH_BENCH_METRICS` (for example `{"p95_2hop_ms": 14.2, "bundle_bytes": 9.1e9}`), or print them for `report.stdout` to capture. They are recorded per repetition as `reported.<name>` and summarized like measured metrics. Latency distributions, sizes, quality numbers (recall, estimate error), and algorithm time without loading (`reported.kernel_s`) come in this way.
 
 ## Running
 
@@ -54,7 +57,7 @@ For each scenario and cache mode, `bench/run`:
 3. Resolves inputs against `datasets.lock`, runs `version_command`, and creates `bench/results/raw/<run id>/` for stdout, stderr, and metrics files (not committed).
 4. **Warm**: reads every input once, then runs `warmups` unmeasured repetitions. **Cold**: before every repetition, `sync` and drop the page cache: `sudo -n purge` on macOS, `drop_caches` through `sudo -n tee` on Linux. Without that sudo rule, Linux falls back to `posix_fadvise(POSIX_FADV_DONTNEED)` on the inputs; macOS has no such fallback, and cold runs fail with the setup command ([machines.md](machines.md#macos-ref-mac)).
 5. **Verifies the cache state** before each repetition: it maps every input and counts resident pages with `mincore`, which faults nothing in. A cold repetition needs at most 1% of input pages resident, a warm one at least 99%. Otherwise the run fails. This catches a cache drop that did not work, and inputs that don't fit in free memory (warm runs of larger-than-RAM inputs are an error, not a slow result). The fraction is recorded per repetition as `inputs_resident`.
-6. Runs and measures `reps` repetitions (below). A repetition that times out, exits with the wrong code, or fails `expect.stdout_regex` fails the run.
+6. Runs and measures `reps` repetitions (below). Each repetition's `outcome` is `ok`, `memory_limit`, or `timeout`. An outcome the scenario doesn't list in `expect.outcomes` fails the run, as does an `ok` repetition that exits with the wrong code, fails `expect.stdout_regex`, or lacks a `report.stdout` metric. An expected `memory_limit` or `timeout` is recorded with its peak memory and time, and has no reported metrics.
 7. Summarizes every metric over the repetitions (median, min, max, median absolute deviation) and appends the run to the history.
 
 ### Recording
@@ -97,12 +100,12 @@ A run is appended to the history only if all of these hold, so every recorded re
 | `fingerprint` | The full machine fingerprint, stable specs and current state (load, free space, power, Python runtime) |
 | `hygiene` | Every hygiene rule's status |
 | `git` | `commit`, `tree`, `dirty` |
-| `reps` | Per repetition: the measurements above, `inputs_resident`, `counters`, `reported` metrics |
+| `reps` | Per repetition: `outcome`, the measurements above, `inputs_resident`, `counters`, `reported` metrics |
 | `summary` | Per metric: `median`, `min`, `max`, `mad` |
 
 ## Targets and report
 
-[`targets.toml`](targets.toml) has one `[[target]]` per row of PLAN.md's Performance Targets table, with the row's three cells verbatim. The harness tests fail when the two drift apart, so M0-42's recalibration edits both. Each target lists the `scenarios` that measure it, the `cache` mode compared, and machine-checkable `checks`: absolute bounds on a summary metric, or a ratio to a baseline scenario's median, optionally from another machine (`baseline_machine = "secondary"` for the 64 GB NetworKit comparisons). Rows whose checks compare against baselines get them when M0-30 to M0-34 add those baseline scenarios.
+[`targets.toml`](targets.toml) has one `[[target]]` per row of PLAN.md's Performance Targets table, with the row's three cells verbatim. The harness tests fail when the two drift apart, so M0-42's recalibration edits both. Each target lists the `scenarios` that measure it, the `cache` mode compared, and machine-checkable `checks`: absolute bounds on a summary metric, or a ratio to a baseline's median, optionally from another machine (`baseline_machine = "secondary"` for the 64 GB NetworKit comparisons). The baseline is a named scenario (`baseline`), or, for rows that cover many algorithms and datasets, the scenario named like the measured one with its system swapped (`baseline_system = "gapbs"`: `hopgraph-wcc-com-Orkut` is compared with `gapbs-wcc-com-Orkut`). Algorithm rows compare `reported.kernel_s`. The algorithm baselines and their coverage of the catalog are in [`baselines/`](baselines/README.md) (M0-31).
 
 `bench/report` prints, per target and machine, **pass**, **FAIL**, **no result** (a scenario exists but hasn't run there), or the milestone a scenario needs. Below that, it prints the latest run of every scenario.
 
