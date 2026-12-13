@@ -1,0 +1,24 @@
+# Generated for the M0-35 topology layout study (bench/studies/topology-layout.md).
+description = "csr-spike tc on twitter-2010, bfs order, fixed topology, mmap"
+system = "csr-spike"
+suites = ["topology-study"]
+cache = ["cold"]
+reps = 1
+warmups = 0
+threads = 8
+timeout_s = 3600
+command = ["{repo}/spikes/csr/target/release/csr-spike", "run", "--graph", "{input.graph}", "--kernel", "tc", "--io", "mmap", "--encoding", "fixed", "--threads", "{threads}"]
+version_command = ["git", "-C", "{repo}", "log", "-1", "--format=csr-spike %h", "--", "spikes/csr"]
+
+[artifacts.graph]
+path = "csr/twitter-2010/bfs"
+files = ["meta.json", "old_of_new.u32", "out.offsets", "out.fixed", "in.offsets", "in.fixed"]
+from = ["twitter-2010/twitter-2010.txt.gz"]
+build = "spikes/csr/target/release/csr-spike reorder --from $HOPGRAPH_DATA/csr/twitter-2010/none --out $HOPGRAPH_DATA/csr/twitter-2010/bfs --by bfs"
+identity = "meta.json"
+
+[work]
+edges = "twitter-2010"
+
+[expect]
+stdout_regex = "\"triangles\":34824916864\\b"

@@ -1,0 +1,24 @@
+# Generated for the M0-35 topology layout study (bench/studies/topology-layout.md).
+description = "csr-spike bfs on twitter-2010, degree order, packed topology, mmap"
+system = "csr-spike"
+suites = ["topology-study"]
+cache = ["cold"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+command = ["{repo}/spikes/csr/target/release/csr-spike", "run", "--graph", "{input.graph}", "--kernel", "bfs", "--io", "mmap", "--encoding", "packed", "--threads", "{threads}", "--source", "0"]
+version_command = ["git", "-C", "{repo}", "log", "-1", "--format=csr-spike %h", "--", "spikes/csr"]
+
+[artifacts.graph]
+path = "csr/twitter-2010/degree"
+files = ["meta.json", "old_of_new.u32", "out.offsets", "out.blocks", "out.words", "in.offsets", "in.blocks", "in.words"]
+from = ["twitter-2010/twitter-2010.txt.gz"]
+build = "spikes/csr/target/release/csr-spike reorder --from $HOPGRAPH_DATA/csr/twitter-2010/none --out $HOPGRAPH_DATA/csr/twitter-2010/degree --by degree"
+identity = "meta.json"
+
+[work]
+edges = "twitter-2010"
+
+[expect]
+stdout_regex = "\"reached\":35016138\\b"
