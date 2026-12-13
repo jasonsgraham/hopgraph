@@ -243,6 +243,20 @@ def step_gunzip(data: Path, step: dict, _jobs: int) -> None:
     tmp.replace(out)
 
 
+def step_uncomment(data: Path, step: dict, _jobs: int) -> None:
+    """Copies text file `input` to `output` without its comment lines (`#` or `%`): GAPBS and
+    igraph read edge lists with whitespace-separated integers only."""
+    out = data / step["output"]
+    tmp = out.with_name(out.name + ".tmp")
+    try:
+        with open(data / step["input"], "rb") as src, open(tmp, "wb") as dst:
+            dst.writelines(line for line in src if not line.startswith((b"#", b"%")))
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    tmp.replace(out)
+
+
 def step_untar(data: Path, step: dict, _jobs: int) -> None:
     out = data / step["output"]
     tmp = staging(out)
@@ -310,8 +324,8 @@ def staging(out: Path) -> Path:
 
 
 STEPS = {
-    "unzip": step_unzip, "gunzip": step_gunzip, "untar": step_untar, "npz-edges": step_npz_edges,
-    "kuzu-ldbc": step_kuzu_ldbc,
+    "unzip": step_unzip, "gunzip": step_gunzip, "uncomment": step_uncomment, "untar": step_untar,
+    "npz-edges": step_npz_edges, "kuzu-ldbc": step_kuzu_ldbc,
 }
 
 
