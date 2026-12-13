@@ -1,9 +1,17 @@
 {
   "about": "SHA-256 pins for bench/datasets/datasets.toml, written by `fetch --pin`.",
   "entries": {
+    "com-Friendster/com-friendster.ungraph.txt": {
+      "size": 32364651776,
+      "sha256": "bfbdc65a4af73e8732c8e1e2f55cc963a10894b12d3143544d5e9932f3feea95"
+    },
     "com-Friendster/com-friendster.ungraph.txt.gz": {
       "size": 9371322431,
       "sha256": "2efc60acf958220467b0bfc4ffcd2be9f46804dbfd9899e9796204d0ee41a5c6"
+    },
+    "com-Orkut/com-orkut.ungraph.el": {
+      "size": 1769771838,
+      "sha256": "97b070a843653859c04d9232833bd73a85f9dd561d9f07f73f20afaae6a5d912"
     },
     "com-Orkut/com-orkut.ungraph.txt": {
       "size": 1769771950,
@@ -63,6 +71,10 @@
       "size": 1480993786,
       "sha256": "5ea0a112edaec2141c0a2a612dd4aed58df97ff3e1ab1a0ca8238f43cbbb50a8"
     },
+    "soc-LiveJournal1/soc-LiveJournal1.el": {
+      "size": 1080597849,
+      "sha256": "b554569a74a2bfb9c56a3bdc68e55eeb54f68320dc1a3e7230718b03e6fb6e20"
+    },
     "soc-LiveJournal1/soc-LiveJournal1.txt": {
       "size": 1080598042,
       "sha256": "4bfdd9975179fbf180619b99989bc9f4a25e9371a6c8c853f1c5c611240c071b"
@@ -70,6 +82,10 @@
     "soc-LiveJournal1/soc-LiveJournal1.txt.gz": {
       "size": 259619239,
       "sha256": "d7bcd5a87b88c896c35fdb9611e804c3f4033c39b58c4c9ea3ba53c680d516d8"
+    },
+    "twitter-2010/twitter-2010.txt": {
+      "size": 26141060589,
+      "sha256": "1ff972a37c785e89d3e7204875534c060932e62a3667347928019afbc22b00ec"
     },
     "twitter-2010/twitter-2010.txt.gz": {
       "size": 5501785223,

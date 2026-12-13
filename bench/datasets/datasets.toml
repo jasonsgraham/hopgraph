@@ -11,6 +11,7 @@
 # Steps:
 #   unzip       extract `members` (path prefixes) from `input`, dropping `strip`, into directory `output`
 #   gunzip      decompress gzip file `input` to file `output` (plain text for scan and parsing benchmarks)
+#   uncomment   copy text file `input` to `output` without `#`/`%` comment lines (`.el` for GAPBS, igraph)
 #   untar       extract archive `input` into directory `output` (tarfile; the system `tar` if Python
 #               lacks the codec)
 #   npz-edges   write NumPy array `array` (2xE or Ex2 integers) from `input` as a text edge list
@@ -39,6 +40,11 @@ op = "gunzip"
 input = "soc-LiveJournal1/soc-LiveJournal1.txt.gz"
 output = "soc-LiveJournal1/soc-LiveJournal1.txt"
 
+[[dataset.step]]
+op = "uncomment"
+input = "soc-LiveJournal1/soc-LiveJournal1.txt"
+output = "soc-LiveJournal1/soc-LiveJournal1.el"
+
 [[dataset]]
 name = "com-Orkut"
 tier = "small"
@@ -58,6 +64,11 @@ size = 447_251_958
 op = "gunzip"
 input = "com-Orkut/com-orkut.ungraph.txt.gz"
 output = "com-Orkut/com-orkut.ungraph.txt"
+
+[[dataset.step]]
+op = "uncomment"
+input = "com-Orkut/com-orkut.ungraph.txt"
+output = "com-Orkut/com-orkut.ungraph.el"
 
 [[dataset]]
 name = "ogbn-arxiv"
@@ -142,6 +153,11 @@ path = "twitter-2010/twitter-2010.txt.gz"
 url = "https://snap.stanford.edu/data/twitter-2010.txt.gz"
 size = 5_501_785_223
 
+[[dataset.step]]
+op = "gunzip"
+input = "twitter-2010/twitter-2010.txt.gz"
+output = "twitter-2010/twitter-2010.txt"
+
 [[dataset]]
 name = "com-Friendster"
 tier = "full"
@@ -156,6 +172,11 @@ format = "Tab-separated undirected edge list (each edge once), '#' comment heade
 path = "com-Friendster/com-friendster.ungraph.txt.gz"
 url = "https://snap.stanford.edu/data/bigdata/communities/com-friendster.ungraph.txt.gz"
 size = 9_371_322_431
+
+[[dataset.step]]
+op = "gunzip"
+input = "com-Friendster/com-friendster.ungraph.txt.gz"
+output = "com-Friendster/com-friendster.ungraph.txt"
 
 [[dataset]]
 name = "ogbn-papers100M"
