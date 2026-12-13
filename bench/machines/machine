@@ -110,10 +110,10 @@ def mac_fingerprint(data_dir: Path) -> tuple[dict, dict]:
 
 
 def mac_cpu_busy_percent() -> float | None:
-    """CPU busy over one second, as a percentage of all cores (top's second sample; the first
+    """CPU busy over three seconds, as a percentage of all cores (top's second sample; the first
     covers the time since boot). On macOS this measures idleness; the load average doesn't: it
     stays near 2 on an idle Apple Silicon machine (bench/machines.md)."""
-    out = run("top", "-l", "2", "-s", "1", "-n", "0") or ""
+    out = run("top", "-l", "2", "-s", "3", "-n", "0") or ""
     idle = re.findall(r"CPU usage:.*?([\d.]+)% idle", out)
     return round(100 - float(idle[-1]), 1) if len(idle) == 2 else None
 
@@ -271,8 +271,10 @@ def check(fp: dict, profile: str, need_bytes: int) -> list[tuple[str, str, str]]
 
     load_limit = 1.0
     if "cpu_busy_percent" in st:  # macOS: the load average doesn't fall to 1.0 when idle
-        busy, limit = st["cpu_busy_percent"], 10.0
-        rule(None if busy is None else busy <= limit, f"CPU busy {busy}% of all cores <= {limit:g}% (1-second sample)",
+        # Linux's load <= 1.0 allows one core's worth of other work; so does 100/cores percent.
+        busy, limit = st["cpu_busy_percent"], round(100 / fp["stable"]["cpu"]["logical_cpus"], 1)
+        rule(None if busy is None else busy <= limit,
+             f"CPU busy {busy}% of all cores <= {limit:g}% (one core; 3-second sample)",
              "stop background work (builds, indexing, syncing, browsers) and wait a minute")
     else:
         rule(st["load_average_1m"] <= load_limit, f"1-minute load average {st['load_average_1m']:.2f} <= {load_limit}",
