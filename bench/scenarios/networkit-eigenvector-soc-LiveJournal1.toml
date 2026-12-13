@@ -1,0 +1,17 @@
+# M0-31 baseline for PLAN.md Performance Targets: remaining 0.1 algorithms within 2x of NetworKit or igraph.
+description = "NetworKit eigenvector on soc-LiveJournal1, 8 threads"
+system = "networkit"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "-c", "import networkit; print('networkit', networkit.__version__)"]
+command = ["bench/.venv/bin/python", "bench/baselines/networkit_run.py", "--algo", "eigenvector", "--edges", "{input.edges}", "--directed", "--threads", "{threads}"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.txt"
+
+[work]
+edges = "soc-LiveJournal1"

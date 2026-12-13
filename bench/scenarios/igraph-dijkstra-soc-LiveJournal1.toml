@@ -1,0 +1,17 @@
+# M0-31 baseline for PLAN.md Performance Targets: remaining 0.1 algorithms within 2x of NetworKit or igraph.
+description = "igraph dijkstra on soc-LiveJournal1 (single-threaded)"
+system = "igraph"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "-c", "import igraph; print('igraph', igraph.__version__)"]
+command = ["bench/.venv/bin/python", "bench/baselines/igraph_run.py", "--algo", "dijkstra", "--edges", "{input.edges}", "--directed"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 1
+timeout_s = 1800
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.el"
+
+[work]
+edges = "soc-LiveJournal1"
