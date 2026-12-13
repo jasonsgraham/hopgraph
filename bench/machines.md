@@ -78,10 +78,13 @@ $ sudo mkdir -p /data/hopgraph && sudo chown "$USER" /data/hopgraph && export HO
 ### macOS (`ref-mac`)
 
 ```console
-$ sudo mdutil -i off /                       # or the external volume that holds HOPGRAPH_DATA
+$ sudo mdutil -i off /                       # the system volume
+$ sudo mdutil -i off /Volumes/<data volume>  # the volume that holds HOPGRAPH_DATA
 $ sudo pmset -a lowpowermode 0
 $ echo "$USER ALL=(root) NOPASSWD: /usr/sbin/purge" | sudo tee /etc/sudoers.d/hopgraph-bench
 ```
+
+Turn off Apple Intelligence (System Settings → Apple Intelligence & Siri) and Photos' media analysis. Otherwise `spotlightknowledged`, `knowledgeconstructiond`, and `mediaanalysisd` keep about three cores busy (load near 3) for hours after a reboot or a large file cleanup, and `machine check` fails the idle rule. This was observed on `ref-mac` in Dec 2026.
 
 Keep the lid open on AC power, quit other applications, and pause Time Machine during runs.
 
