@@ -116,7 +116,7 @@ def run_mode(
     rid = run_id(s, mode, now)
     raw = raw_root / rid
     raw.mkdir(parents=True, exist_ok=True)
-    inputs = list(r.inputs.values())
+    inputs = r.files
     scratch_root = data / ".bench-scratch" / rid
     base_env = dict(os.environ) | {"HOPGRAPH_DATA": str(data)}
     if s.threads is not None:

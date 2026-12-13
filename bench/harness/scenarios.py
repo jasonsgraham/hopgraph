@@ -1,13 +1,14 @@
 """Scenario files (bench/scenarios/<id>.toml): loading, validation, and command expansion.
 
-The format is specified in bench/harness.md, "Scenario format". Inputs name datasets.lock paths,
-so a scenario can only read pinned data.
+The format is specified in bench/harness.md, "Scenario format". Inputs name datasets.lock paths, so a
+scenario can only read pinned data; artifacts are files built from pinned inputs (CSR builds, for example).
 """
 
 from __future__ import annotations
 
-__lazy_modules__ = ["json", "re", "tomllib", "types"]
+__lazy_modules__ = ["hashlib", "json", "re", "tomllib", "types"]
 
+import hashlib
 import json
 import re
 import tomllib
@@ -28,6 +29,17 @@ class ScenarioError(Exception):
 
 
 @dataclass
+class Artifact:
+    """Files under one data-directory path, built from pinned inputs by `build`."""
+
+    path: str
+    files: list[str]
+    sources: list[str]
+    build: str
+    identity: str
+
+
+@dataclass
 class Scenario:
     id: str
     path: Path
@@ -37,6 +49,7 @@ class Scenario:
     command: list[str]
     cache: list[str]
     inputs: dict[str, str]
+    artifacts: dict[str, Artifact] = field(default_factory=dict)
     version_command: list[str] | None = None
     reps: int = 5
     warmups: int = 1
@@ -57,8 +70,8 @@ class Scenario:
 OUTCOMES = ("ok", "memory_limit", "timeout")
 
 _KEYS = {
-    "description", "system", "suites", "command", "cache", "inputs", "version_command", "reps", "warmups",
-    "timeout_s", "sample_ms", "threads", "counters", "env", "work", "expect", "report", "memory_limit_gb",
+    "description", "system", "suites", "command", "cache", "inputs", "artifacts", "version_command", "reps",
+    "warmups", "timeout_s", "sample_ms", "threads", "counters", "env", "work", "expect", "report", "memory_limit_gb",
 }
 
 
@@ -86,12 +99,15 @@ def load(path: Path) -> Scenario:
     inputs = raw.get("inputs", {})
     _need(isinstance(inputs, dict) and all(isinstance(v, str) for v in inputs.values()), path,
           "`inputs` maps names to datasets.lock paths")
+    artifacts = {name: _artifact(path, name, a) for name, a in raw.get("artifacts", {}).items()}
+    _need(not set(artifacts) & set(inputs), path, "`inputs` and `artifacts` names are distinct")
     env = raw.get("env", {})
     _need(isinstance(env, dict) and all(isinstance(v, str) for v in env.values()), path, "`env` maps names to strings")
     work = raw.get("work", {})
     _need(isinstance(work, dict) and set(work) <= {"bytes", "edges"}, path, "`work` has only `bytes` and `edges`")
     work_bytes = work.get("bytes", [])
-    _need(_str_list(work_bytes) and set(work_bytes) <= set(inputs), path, "`work.bytes` lists input names")
+    _need(_str_list(work_bytes) and set(work_bytes) <= set(inputs) | set(artifacts), path,
+          "`work.bytes` lists input and artifact names")
     work_edges = work.get("edges")
     _need(work_edges is None or isinstance(work_edges, (int, str)), path,
           "`work.edges` is an edge count or a dataset name from datasets.toml")
@@ -121,7 +137,7 @@ def load(path: Path) -> Scenario:
     _need(vc is None or (_str_list(vc) and vc), path, "`version_command` is a non-empty list of strings")
     s = Scenario(
         id=path.stem, path=path, description=raw["description"], system=raw["system"], suites=raw["suites"],
-        command=raw["command"], cache=raw["cache"], inputs=inputs, version_command=vc,
+        command=raw["command"], cache=raw["cache"], inputs=inputs, artifacts=artifacts, version_command=vc,
         reps=raw.get("reps", 5), warmups=raw.get("warmups", 1), timeout_s=float(raw.get("timeout_s", 3600)),
         sample_ms=float(raw.get("sample_ms", 10)), threads=raw.get("threads"), counters=raw.get("counters", True),
         env=env, work_bytes=work_bytes, work_edges=work_edges, expect_exit=expect.get("exit_code", 0),
@@ -131,9 +147,23 @@ def load(path: Path) -> Scenario:
     lock = lock_entries()
     for name, rel in inputs.items():
         _need(rel in lock, path, f"input `{name}` = {rel!r} is not pinned in datasets.lock")
+    for name, a in artifacts.items():
+        for rel in a.sources:
+            _need(rel in lock, path, f"artifact `{name}`: source {rel!r} is not pinned in datasets.lock")
     if isinstance(work_edges, str):
         _need(work_edges in dataset_edges(), path, f"`work.edges` = {work_edges!r} is not a dataset in datasets.toml")
     return s
+
+
+def _artifact(path: Path, name: str, a) -> Artifact:
+    _need(isinstance(a, dict) and set(a) == {"path", "files", "from", "build", "identity"}, path,
+          f"`artifacts.{name}` has exactly `path`, `files`, `from`, `build`, and `identity`")
+    _need(isinstance(a["path"], str) and isinstance(a["build"], str) and isinstance(a["identity"], str), path,
+          f"`artifacts.{name}`: `path`, `build`, and `identity` are strings")
+    _need(_str_list(a["files"]) and a["files"], path, f"`artifacts.{name}.files` is a non-empty list of strings")
+    _need(a["identity"] in a["files"], path, f"`artifacts.{name}.identity` is one of its `files`")
+    _need(_str_list(a["from"]) and a["from"], path, f"`artifacts.{name}.from` lists datasets.lock paths")
+    return Artifact(path=a["path"], files=a["files"], sources=a["from"], build=a["build"], identity=a["identity"])
 
 
 def load_all(directory: Path = SCENARIOS) -> dict[str, Scenario]:
@@ -157,12 +187,14 @@ def dataset_edges() -> dict[str, int]:
 
 @dataclass
 class Resolved:
-    """A scenario bound to a data directory: absolute inputs, their pins, and the work done."""
+    """A scenario bound to a data directory: absolute inputs and artifacts, their pins, the files they
+    consist of (for cache control), and the work done."""
 
     scenario: Scenario
     inputs: dict[str, Path]
     pins: dict[str, dict]
     work: dict[str, int]
+    files: list[Path]
 
 
 def resolve(s: Scenario, data: Path) -> Resolved:
@@ -176,12 +208,27 @@ def resolve(s: Scenario, data: Path) -> Resolved:
         if p.is_file() and p.stat().st_size != pin["size"]:
             raise ScenarioError(f"{s.id}: {rel} is {p.stat().st_size} bytes, datasets.lock says {pin['size']}")
         paths[name], pins[name] = p, {"path": rel} | pin
+    files = list(paths.values())
+    sizes = {name: pins[name]["size"] for name in pins}
+    for name, a in s.artifacts.items():
+        root = data / a.path
+        missing = [f for f in a.files if not (root / f).is_file()]
+        if missing:
+            raise ScenarioError(f"{s.id}: artifact {a.path} lacks {', '.join(missing)} in {data}; build it with: {a.build}")
+        file_sizes = {f: (root / f).stat().st_size for f in a.files}
+        paths[name], sizes[name] = root, sum(file_sizes.values())
+        pins[name] = {
+            "path": a.path, "artifact": True, "size": sizes[name], "files": file_sizes,
+            "identity": {a.identity: hashlib.sha256((root / a.identity).read_bytes()).hexdigest()},
+            "from": {rel: {"path": rel} | lock[rel] for rel in a.sources},
+        }
+        files += [root / f for f in a.files]
     work = {}
     if s.work_bytes:
-        work["bytes"] = sum(lock[s.inputs[n]]["size"] for n in s.work_bytes)
+        work["bytes"] = sum(sizes[n] for n in s.work_bytes)
     if s.work_edges is not None:
         work["edges"] = s.work_edges if isinstance(s.work_edges, int) else dataset_edges()[s.work_edges]
-    return Resolved(s, paths, pins, work)
+    return Resolved(s, paths, pins, work, files)
 
 
 def expand(template: str, r: Resolved, *, data: Path, scratch: Path, metrics: Path) -> str:
