@@ -40,7 +40,7 @@ Its internal drive has little free space, so `HOPGRAPH_DATA` points at an extern
 
 | Rule | Linux | macOS |
 | :--- | :--- | :--- |
-| Idle: 1-minute load average ≤ 1.0 | ✓ | ✓ |
+| Idle | 1-minute load average ≤ 1.0 | CPU busy ≤ 10% of all cores over a 1-second sample: the load average stays near 2 on an idle Apple Silicon Mac |
 | Enough free space in the data directory (`--need-gb`) | ✓ | ✓ |
 | CPU governor `performance` on every core | ✓ | No control exposed |
 | Turbo/boost **on** for the `acceptance` profile, **off** for the `gate` profile | ✓ | No control exposed |
@@ -84,7 +84,7 @@ $ sudo pmset -a lowpowermode 0
 $ echo "$USER ALL=(root) NOPASSWD: /usr/sbin/purge" | sudo tee /etc/sudoers.d/hopgraph-bench
 ```
 
-Turn off Apple Intelligence (System Settings → Apple Intelligence & Siri) and Photos' media analysis. Otherwise `spotlightknowledged`, `knowledgeconstructiond`, and `mediaanalysisd` keep about three cores busy (load near 3) for hours after a reboot or a large file cleanup, and `machine check` fails the idle rule. This was observed on `ref-mac` in Dec 2026.
+Turn off Apple Intelligence (System Settings → Apple Intelligence & Siri). Photos' media analysis has no setting, so stop it for the duration of a benchmark session with `launchctl disable gui/$(id -u)/com.apple.mediaanalysisd && launchctl kill TERM gui/$(id -u)/com.apple.mediaanalysisd`, and afterwards run `launchctl enable gui/$(id -u)/com.apple.mediaanalysisd`. Otherwise `spotlightknowledged`, `knowledgeconstructiond`, and `mediaanalysisd` keep two or three cores busy for hours after a reboot or a large file cleanup, and `machine check` fails the idle rule. This was observed on `ref-mac` in Dec 2026, with `mediaanalysisd` alone at 220% CPU in bursts.
 
 Keep the lid open on AC power, quit other applications, and pause Time Machine during runs.
 

@@ -104,8 +104,18 @@ def mac_fingerprint(data_dir: Path) -> tuple[dict, dict]:
             and "No performance warning level has been recorded" in therm
         ),
         "spotlight_indexing": "Indexing enabled" in spotlight,
+        "cpu_busy_percent": mac_cpu_busy_percent(),
     }
     return stable, state
+
+
+def mac_cpu_busy_percent() -> float | None:
+    """CPU busy over one second, as a percentage of all cores (top's second sample; the first
+    covers the time since boot). On macOS this measures idleness; the load average doesn't: it
+    stays near 2 on an idle Apple Silicon machine (bench/machines.md)."""
+    out = run("top", "-l", "2", "-s", "1", "-n", "0") or ""
+    idle = re.findall(r"CPU usage:.*?([\d.]+)% idle", out)
+    return round(100 - float(idle[-1]), 1) if len(idle) == 2 else None
 
 
 def mac_storage(data_dir: Path) -> dict:
@@ -260,8 +270,13 @@ def check(fp: dict, profile: str, need_bytes: int) -> list[tuple[str, str, str]]
         rows.append(("INFO" if ok is None else "PASS" if ok else "FAIL", name, "" if ok else fix))
 
     load_limit = 1.0
-    rule(st["load_average_1m"] <= load_limit, f"1-minute load average {st['load_average_1m']:.2f} <= {load_limit}",
-         "stop background work (builds, indexing, syncing, browsers) and wait a minute")
+    if "cpu_busy_percent" in st:  # macOS: the load average doesn't fall to 1.0 when idle
+        busy, limit = st["cpu_busy_percent"], 10.0
+        rule(None if busy is None else busy <= limit, f"CPU busy {busy}% of all cores <= {limit:g}% (1-second sample)",
+             "stop background work (builds, indexing, syncing, browsers) and wait a minute")
+    else:
+        rule(st["load_average_1m"] <= load_limit, f"1-minute load average {st['load_average_1m']:.2f} <= {load_limit}",
+             "stop background work (builds, indexing, syncing, browsers) and wait a minute")
     rule(st["data_dir_free_bytes"] >= need_bytes,
          f"{st['data_dir_free_bytes'] / 2**30:.0f} GiB free in the data dir >= {need_bytes / 2**30:.0f} GiB",
          "free space or point HOPGRAPH_DATA at a larger NVMe volume")
