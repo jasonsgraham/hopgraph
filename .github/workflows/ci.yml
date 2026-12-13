@@ -223,6 +223,32 @@ jobs:
           status=$?
           [ "$status" -eq 0 ] || [ "$status" -eq 1 ]
 
+  spikes:
+    name: spike csr (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: macos-arm64, os: macos-26 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: spikes/csr
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        timeout-minutes: 10
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/csr
+      - run: cargo fmt --check
+      - run: cargo clippy --release --all-targets --locked -- -D warnings
+      - name: Codec round trips and every kernel against naive references (spikes/csr/README.md)
+        run: cargo test --release --locked
+
   web:
     name: web bundle
     runs-on: ubuntu-24.04
