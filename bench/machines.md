@@ -40,7 +40,7 @@ Its internal drive has little free space, so `HOPGRAPH_DATA` points at an extern
 
 | Rule | Linux | macOS |
 | :--- | :--- | :--- |
-| Idle | 1-minute load average ≤ 1.0 | CPU busy ≤ 10% of all cores over a 1-second sample: the load average stays near 2 on an idle Apple Silicon Mac |
+| Idle | 1-minute load average ≤ 1.0 | CPU busy ≤ one core's worth (100 / cores %, 12.5% on 8 cores) over a 3-second sample: the load average stays near 2 on an idle Apple Silicon Mac |
 | Enough free space in the data directory (`--need-gb`) | ✓ | ✓ |
 | CPU governor `performance` on every core | ✓ | No control exposed |
 | Turbo/boost **on** for the `acceptance` profile, **off** for the `gate` profile | ✓ | No control exposed |
