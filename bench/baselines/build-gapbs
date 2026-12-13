@@ -10,7 +10,7 @@ if [ ! -d "$DIR/.git" ]; then
 fi
 git -C "$DIR" fetch -q origin "$COMMIT"
 git -C "$DIR" checkout -q --detach "$COMMIT"
-KERNELS="bfs sssp pr cc tc"
+KERNELS="bfs sssp pr cc tc converter"  # converter writes .sg files: the bundle-size reference (M0-35)
 case "$(uname -s)" in
   Darwin)
     OMP="$(brew --prefix libomp)"
