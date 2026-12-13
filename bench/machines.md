@@ -32,7 +32,7 @@ A Hetzner AX42 dedicated server (about €97/month plus setup, Nov 2026), rented
 
 ### `ref-mac`: this development Mac
 
-Its internal drive has little free space, so `HOPGRAPH_DATA` points at an external drive (about 2 TB) for the `full` dataset tier, bundles, and spill files. The fingerprint records the data volume's device and bus protocol (`storage` in `machine fingerprint`), because the drive bounds cold-cache and spill numbers. Its 4 + 4 core split means 8-thread results are not comparable to `ref-linux`; targets are reported per machine.
+`HOPGRAPH_DATA` points at an external drive (a 4 TB Toshiba USB 3 disk, exFAT) for the `full` dataset tier. The fingerprint records the data volume's device and bus protocol (`storage` in `machine fingerprint`), because the drive bounds cold-cache and spill numbers. The disk reads about 87 MB/s cold (`20261213T031454Z-scan-wc-livejournal-cold`). After sustained writes (about 15 GB of CSR builds in Dec 2026) it slowed to 1–3 MB/s for over an hour, behaviour typical of a shingled (SMR) disk. Bundles, spill files, and other write-heavy work therefore go on the internal SSD (`HOPGRAPH_DATA=bench/data`, about 100 GB free), and the external drive holds the downloaded tier. Its 4 + 4 core split means 8-thread results are not comparable to `ref-linux`; targets are reported per machine.
 
 ## Hygiene
 
