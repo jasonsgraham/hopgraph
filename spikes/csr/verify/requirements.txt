@@ -1,0 +1,4 @@
+# NetworKit reference for the M0-20 kernel check (verify/networkit_check.py).
+# python3 -m venv spikes/csr/.venv && spikes/csr/.venv/bin/pip install -r spikes/csr/verify/requirements.txt
+networkit==11.3
+numpy==2.5.5
