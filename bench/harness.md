@@ -29,7 +29,8 @@ One TOML file per scenario: `bench/scenarios/<id>.toml`, where `<id>` is the sce
 | `command` | ✓ | argv, one string per argument, expanded with the placeholders below. No shell: a scenario that needs a pipeline runs a script |
 | `cache` | ✓ | Cache modes to run, a subset of `["cold", "warm"]`; each mode is a separate run |
 | `inputs` | | `name = "<datasets.lock path>"`. Only pinned paths are allowed; the harness checks that each exists, and that a file has its pinned size (`fetch` verifies the hashes) |
-| `work.bytes` | | Input names whose pinned sizes are the bytes processed, for `bytes_per_s` and `*_per_byte` |
+| `artifacts` | | `[artifacts.<name>]` with `path` (a directory under the data directory), `files` (the files under it the command reads), `from` (the `datasets.lock` paths it is built from), `build` (the command that makes it, shown when it is missing), and `identity` (one of `files`, small and unique per build, such as a build manifest). For data built from pinned inputs, such as CSR builds. Artifact files take part in cache control like inputs |
+| `work.bytes` | | Input and artifact names whose sizes are the bytes processed, for `bytes_per_s` and `*_per_byte` |
 | `work.edges` | | Edge count, or a dataset name from `datasets.toml`, for `edges_per_s` and `*_per_edge` |
 | `reps` | | Measured repetitions per mode (default 5) |
 | `warmups` | | Unmeasured runs before warm repetitions (default 1) |
@@ -45,7 +46,7 @@ One TOML file per scenario: `bench/scenarios/<id>.toml`, where `<id>` is the sce
 | `memory_limit_gb` | | Kill the process tree when its sampled non-file-backed memory exceeds this many GiB; the repetition's `outcome` is `memory_limit` |
 | `report.stdout` | | `name = "regex"` with one capture group: a number read from stdout and recorded as `reported.<name>` (for tools that only print their timings, like GAPBS) |
 
-Placeholders: `{input.<name>}` (absolute input path), `{data}` (the data directory), `{repo}`, `{scratch}` (an empty directory on the data volume, created per repetition and deleted after it), `{metrics}` (the metrics file path, also in `HOPGRAPH_BENCH_METRICS`), `{threads}`. Literal braces are doubled. Commands run from the repository root with `HOPGRAPH_DATA` set.
+Placeholders: `{input.<name>}` (absolute path of an input, or an artifact's directory), `{data}` (the data directory), `{repo}`, `{scratch}` (an empty directory on the data volume, created per repetition and deleted after it), `{metrics}` (the metrics file path, also in `HOPGRAPH_BENCH_METRICS`), `{threads}`. Literal braces are doubled. Commands run from the repository root with `HOPGRAPH_DATA` set.
 
 **Reported metrics.** A command may write a JSON object of numbers to `$HOPGRAPH_BENCH_METRICS` (for example `{"p95_2hop_ms": 14.2, "bundle_bytes": 9.1e9}`), or print them for `report.stdout` to capture. They are recorded per repetition as `reported.<name>` and summarized like measured metrics. Latency distributions, sizes, quality numbers (recall, estimate error), and algorithm time without loading (`reported.kernel_s`) come in this way.
 
@@ -55,7 +56,7 @@ For each scenario and cache mode, `bench/run`:
 
 1. Takes a full machine fingerprint (`machines/machine fingerprint`) and runs the hygiene check for the profile (`--profile acceptance`, the default, or `gate`).
 2. Checks whether it may record (below). If it may not, it stops with exit code 3 unless `--no-history` was given.
-3. Resolves inputs against `datasets.lock`, runs `version_command`, and creates `bench/results/raw/<run id>/` for stdout, stderr, and metrics files (not committed).
+3. Resolves inputs against `datasets.lock` and checks that every artifact file exists, runs `version_command`, and creates `bench/results/raw/<run id>/` for stdout, stderr, and metrics files (not committed).
 4. **Warm**: reads every input once, then runs `warmups` unmeasured repetitions. **Cold**: before every repetition, `sync` and drop the page cache: `sudo -n purge` on macOS, `drop_caches` through `sudo -n tee` on Linux. Without that sudo rule, Linux falls back to `posix_fadvise(POSIX_FADV_DONTNEED)` on the inputs; macOS has no such fallback, and cold runs fail with the setup command ([machines.md](machines.md#macos-ref-mac)).
 5. **Verifies the cache state** before each repetition: it maps every input and counts resident pages with `mincore`, which faults nothing in. A cold repetition needs at most 1% of input pages resident, a warm one at least 99%. Otherwise the run fails. This catches a cache drop that did not work, and inputs that don't fit in free memory (warm runs of larger-than-RAM inputs are an error, not a slow result). The fraction is recorded per repetition as `inputs_resident`.
 6. Runs and measures `reps` repetitions (below). Each repetition's `outcome` is `ok`, `memory_limit`, or `timeout`. An outcome the scenario doesn't list in `expect.outcomes` fails the run, as does an `ok` repetition that exits with the wrong code, fails `expect.stdout_regex`, or lacks a `report.stdout` metric. An expected `memory_limit` or `timeout` is recorded with its peak memory and time, and has no reported metrics.
@@ -95,7 +96,7 @@ A run is appended to the history only if all of these hold, so every recorded re
 | `run_id`, `started_at`, `machine`, `profile` | Identity |
 | `scenario`, `scenario_sha256`, `system`, `suites`, `cache`, `version` | What ran; the scenario file's hash pins its exact definition |
 | `params` | `threads`, `warmups`, and the expanded `command` |
-| `inputs` | Per input: its `datasets.lock` path and pin (size and SHA-256 or tree hash) |
+| `inputs` | Per input: its `datasets.lock` path and pin (size and SHA-256 or tree hash). Per artifact (`"artifact": true`): its path, each file's size, the SHA-256 of its `identity` file, and the pins of its `from` inputs. Artifacts are not hashed whole: rebuilding one changes its identity file, and the sources pin what it was built from |
 | `work` | `bytes` and `edges` |
 | `cache_method` | How the cache was dropped or warmed |
 | `fingerprint` | The full machine fingerprint, stable specs and current state (load, free space, power, Python runtime) |

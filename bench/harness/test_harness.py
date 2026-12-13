@@ -1,5 +1,6 @@
 """Tests for the benchmark harness: python3 -m unittest discover -s bench/harness -t bench -v"""
 
+import hashlib
 import json
 import os
 import shutil
@@ -263,6 +264,46 @@ class Scenarios(unittest.TestCase):
         (self.data / "set" / "edges.txt").write_bytes(b"1\t2\n")
         with self.assertRaisesRegex(scenarios.ScenarioError, "datasets.lock says"):
             scenarios.resolve(s, self.data)
+
+    def test_artifacts_are_pinned_by_identity_and_sources(self):
+        built = self.data / "built" / "g"
+        built.mkdir(parents=True)
+        (built / "meta.json").write_text('{"nodes": 3}', encoding="utf-8")
+        (built / "adj.bin").write_bytes(os.urandom(MIB))
+        py = sys.executable.replace("\\", "/")
+        s = self.tiny(f'''
+            command = ["{py}", "-c", "import sys; print(len(open(sys.argv[1] + '/adj.bin', 'rb').read()))", "{{input.g}}"]
+            [artifacts.g]
+            path = "built/g"
+            files = ["meta.json", "adj.bin"]
+            from = ["set/edges.txt"]
+            build = "make-graph set/edges.txt built/g"
+            identity = "meta.json"
+            [work]
+            bytes = ["g"]
+            [expect]
+            stdout_regex = "^1048576$"
+        ''')
+        fields, reps = runner.run_mode(s, "warm", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
+        pin = fields["inputs"]["g"]
+        self.assertEqual(pin["files"], {"meta.json": 12, "adj.bin": MIB})
+        self.assertEqual(pin["identity"]["meta.json"], hashlib.sha256(b'{"nodes": 3}').hexdigest())
+        self.assertEqual(pin["from"]["set/edges.txt"]["size"], 1_000_000)
+        self.assertEqual(fields["work"], {"bytes": MIB + 12})
+        self.assertGreaterEqual(reps[0]["inputs_resident"], cache.WARM_MIN)
+        (built / "adj.bin").unlink()
+        with self.assertRaisesRegex(scenarios.ScenarioError, "lacks adj.bin .*build it with: make-graph"):
+            scenarios.resolve(s, self.data)
+
+    def test_artifact_keys_are_validated(self):
+        base = 'description = "x"\nsystem = "y"\nsuites = []\ncommand = ["true"]\ncache = ["warm"]\n[artifacts.g]\npath = "b"\nbuild = "b"\n'
+        for extra, message in [
+            ('files = ["a"]\nfrom = ["set/edges.txt"]\n', "has exactly"),
+            ('files = ["a"]\nfrom = ["set/edges.txt"]\nidentity = "meta.json"\n', "one of its `files`"),
+            ('files = ["a"]\nfrom = ["not/pinned"]\nidentity = "a"\n', "source 'not/pinned' is not pinned"),
+        ]:
+            with self.subTest(message=message), self.assertRaisesRegex(scenarios.ScenarioError, message):
+                scenarios.load(self.scenario(base + extra))
 
     @unittest.skipUnless(can_drop_caches(), "cold runs need passwordless purge (bench/machines.md)")
     def test_cold_run_starts_each_rep_uncached(self):
