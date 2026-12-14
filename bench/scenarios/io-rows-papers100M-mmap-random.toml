@@ -1,0 +1,17 @@
+# Generated for the M0-36 I/O mode study (bench/studies/io-mode.md).
+description = "Random row fetch from ogbn-papers100M node features (57 GB), 1,000 batches of 1,024 rows, mmap-random"
+system = "csr-spike"
+suites = ["io-study"]
+cache = ["cold"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+command = ["{repo}/spikes/csr/target/release/csr-spike", "rows", "--file", "{input.features}", "--row-bytes", "512", "--batch", "1024", "--batches", "1000", "--io", "mmap", "--advice", "random", "--threads", "{threads}"]
+version_command = ["git", "-C", "{repo}", "log", "-1", "--format=csr-spike %h", "--", "spikes/csr"]
+
+[inputs]
+features = "ogbn-papers100M/node_feat.f32"
+
+[expect]
+stdout_regex = "\"checksum\":270052493424861969\\b"

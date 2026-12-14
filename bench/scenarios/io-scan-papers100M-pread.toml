@@ -1,0 +1,20 @@
+# Generated for the M0-36 I/O mode study (bench/studies/io-mode.md).
+description = "Parallel sequential scan of ogbn-papers100M node features (57 GB), 4 MiB chunks, pread"
+system = "csr-spike"
+suites = ["io-study"]
+cache = ["cold"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+command = ["{repo}/spikes/csr/target/release/csr-spike", "scan", "--file", "{input.features}", "--chunk-mib", "4", "--io", "pread", "--threads", "{threads}"]
+version_command = ["git", "-C", "{repo}", "log", "-1", "--format=csr-spike %h", "--", "spikes/csr"]
+
+[inputs]
+features = "ogbn-papers100M/node_feat.f32"
+
+[work]
+bytes = ["features"]
+
+[expect]
+stdout_regex = "\"checksum\":10842138999283695403\\b"
