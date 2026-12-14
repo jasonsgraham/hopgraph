@@ -1,0 +1,21 @@
+# Generated for the M0-36 I/O mode study (bench/studies/io-mode.md).
+description = "Random 2-hop (both directions) on Twitter-2010, 1,000 queries, buffered, after 2 warm-up passes of other queries"
+system = "csr-spike"
+suites = ["io-study"]
+cache = ["cold"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 900
+command = ["{repo}/spikes/csr/target/release/csr-spike", "run", "--graph", "{input.graph}", "--kernel", "khop", "--hops", "2", "--queries", "1000", "--passes", "3", "--encoding", "fixed", "--io", "buffered", "--block-kib", "16", "--cache-mib", "8192", "--queue-depth", "32", "--threads", "{threads}"]
+version_command = ["git", "-C", "{repo}", "log", "-1", "--format=csr-spike %h", "--", "spikes/csr"]
+
+[artifacts.graph]
+path = "csr/twitter-2010/none"
+files = ["meta.json", "out.offsets", "out.fixed", "in.offsets", "in.fixed"]
+from = ["twitter-2010/twitter-2010.txt.gz"]
+build = "spikes/csr/target/release/csr-spike build --input $HOPGRAPH_DATA/twitter-2010/twitter-2010.txt.gz --out $HOPGRAPH_DATA/csr/twitter-2010/none --directed --tmp $HOPGRAPH_DATA/tmp"
+identity = "meta.json"
+
+[expect]
+stdout_regex = "\"entries\":6569570357,\"hops\".*\"id_sum\":133482525218418921\\b"
