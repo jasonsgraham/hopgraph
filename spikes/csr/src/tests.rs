@@ -2,12 +2,15 @@
 //! (mmap/pread × fixed/packed) and every node order, against naive implementations.
 
 use crate::build::{self, Emit, Relabeled, TextSource};
+use crate::cache::BlockCache;
+use crate::files;
 use crate::graph::{self, Graph};
 use crate::kernels;
-use crate::store::{Encoding, Io};
+use crate::store::{Advice, Array, Encoding, Io};
 use std::collections::{BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 struct Tmp(PathBuf);
 impl Drop for Tmp {
@@ -80,7 +83,7 @@ fn build(dir: &Path, input: &Path, directed: bool, tmp: Option<&Path>) {
 }
 
 fn reorder(from: &Path, to: &Path, by: &str) {
-    let g = Graph::open(from, Io::Mmap, Encoding::Fixed).unwrap();
+    let g = Graph::open(from, &Io::Mmap(Advice::Normal), Encoding::Fixed).unwrap();
     let new_of_old = if by == "degree" {
         graph::degree_order(&g)
     } else {
@@ -203,15 +206,27 @@ fn naive_tc(g: &Naive) -> u64 {
     t
 }
 
+/// Every reader: mmap with and without a hint, pread, and buffered with a cache far smaller than
+/// the graph (16 blocks of 4 KiB), so reads constantly evict.
+fn readers() -> Vec<Io> {
+    vec![
+        Io::Mmap(Advice::Normal),
+        Io::Mmap(Advice::Random),
+        Io::Pread,
+        Io::Buffered(Arc::new(BlockCache::new(16 * 4096, 4096, 4))),
+    ]
+}
+
 fn check_all(dir: &Path, reference: &Naive) {
     let n = reference.out.len();
     let pr = naive_pagerank(reference, 20);
     let bfs_sources = [0u32, 7, (n - 1) as u32];
     let wcc = naive_wcc(reference);
     let tc = naive_tc(reference);
-    for io in [Io::Mmap, Io::Pread] {
+    let khop_sources = kernels::khop::sources(n as u32, 50, 3);
+    for io in readers() {
         for enc in [Encoding::Fixed, Encoding::Packed] {
-            let g = Graph::open(dir, io, enc).unwrap();
+            let g = Graph::open(dir, &io, enc).unwrap();
             let what = format!("{} {io:?} {enc:?}", dir.display());
             for cache in [false, true] {
                 let got = g.to_orig(kernels::pagerank::run(&g, 20, 0.85, cache).scores);
@@ -231,6 +246,75 @@ fn check_all(dir: &Path, reference: &Naive) {
                 "{what} wcc"
             );
             assert_eq!(kernels::tc::run(&g).triangles, tc, "{what} tc");
+            for (hops, both) in [(1, false), (2, false), (2, true), (3, true)] {
+                let want = naive_khop(reference, &g, &khop_sources, hops, both);
+                for prefetch in [false, enc == Encoding::Fixed] {
+                    let got = kernels::khop::run(&g, &khop_sources, hops, both, prefetch).unwrap();
+                    assert_eq!(
+                        (got.entries, got.id_sum),
+                        want,
+                        "{what} khop {hops} both={both} prefetch={prefetch}"
+                    );
+                    assert_eq!(got.latencies_s.len(), khop_sources.len());
+                }
+            }
+        }
+    }
+}
+
+/// (entries, ID sum) a k-hop query set reads: each distinct node reached at hop h - 1 contributes
+/// its list at hop h. Sources are build-order IDs, mapped through the build's permutation.
+fn naive_khop(r: &Naive, g: &Graph, sources: &[u32], hops: u32, both: bool) -> (u64, u64) {
+    let (mut total, mut id_sum) = (0u64, 0u64);
+    for &s in sources {
+        let mut frontier = BTreeSet::from([g.orig(s)]);
+        for h in 1..=hops {
+            let mut next = BTreeSet::new();
+            for &v in &frontier {
+                let mut lists = vec![&r.out[v as usize]];
+                if both && g.directed {
+                    lists.push(&r.inn[v as usize]);
+                }
+                for l in lists {
+                    total += l.len() as u64;
+                    id_sum = l.iter().fold(id_sum, |a, &x| a.wrapping_add(u64::from(x)));
+                    if h < hops {
+                        next.extend(l.iter().copied());
+                    }
+                }
+            }
+            frontier = next;
+        }
+    }
+    (total, id_sum)
+}
+
+#[test]
+fn rows_and_scan_agree_with_the_bytes_under_every_reader() {
+    let t = tmp("rows");
+    let path = t.0.join("feat.bin");
+    // 3,000 rows of 96 bytes plus a ragged 7-byte tail: no block or chunk size divides the file.
+    let bytes: Vec<u8> = (0..3000 * 96 + 7).map(|i| (i * 31 % 251) as u8).collect();
+    fs::write(&path, &bytes).unwrap();
+    let words = |b: &[u8]| -> u64 {
+        let (w, rest) = b.as_chunks::<4>();
+        w.iter()
+            .map(|w| u64::from(u32::from_le_bytes(*w)))
+            .sum::<u64>()
+            + rest.iter().map(|&x| u64::from(x)).sum::<u64>()
+    };
+    let ids = kernels::khop::sources(3000, 64 * 20, 9);
+    let want_rows: u64 = ids
+        .iter()
+        .map(|&r| words(&bytes[r as usize * 96..(r as usize + 1) * 96]))
+        .sum();
+    for io in readers() {
+        let a = Array::<u8>::open(&path, &io).unwrap();
+        assert_eq!(files::scan(&a, 4096).checksum, words(&bytes), "{io:?} scan");
+        for prefetch in [false, true] {
+            let o = files::rows(&a, 96, 64, 20, 9, prefetch).unwrap();
+            assert_eq!(o.rows, 64 * 20);
+            assert_eq!(o.checksum, want_rows, "{io:?} rows prefetch={prefetch}");
         }
     }
 }

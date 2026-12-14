@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.100"
 publish = false
-description = "M0-20 spike: CSR build, blocked delta + bit-packed encoding, mmap and pread readers, and graph kernels"
+description = "M0-20 spike: CSR build, blocked delta + bit-packed encoding, mmap, pread, and buffered readers, graph kernels, and the M0-36 I/O workloads"
 license = "Apache-2.0"
 
 # A spike: excluded from the workspace, never a dependency of crates/ (spikes/README.md).
@@ -12,6 +12,7 @@ license = "Apache-2.0"
 
 [dependencies]
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+libc = "0.2"
 memmap2 = "0.9"
 rayon = "1"
 serde_json = "1"

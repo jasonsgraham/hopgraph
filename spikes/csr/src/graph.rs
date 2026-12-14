@@ -39,7 +39,7 @@ pub fn write_u32s(path: &Path, v: &[u32]) -> io::Result<()> {
 }
 
 impl Graph {
-    pub fn open(dir: &Path, io: Io, encoding: Encoding) -> io::Result<Self> {
+    pub fn open(dir: &Path, io: &Io, encoding: Encoding) -> io::Result<Self> {
         let meta: Value = serde_json::from_slice(&fs::read(dir.join("meta.json"))?)?;
         let directed = meta["directed"].as_bool().expect("meta.json: directed");
         let out = Partition::open(dir, if directed { "out" } else { "both" }, io, encoding)?;
