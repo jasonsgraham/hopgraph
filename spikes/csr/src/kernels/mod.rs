@@ -1,6 +1,7 @@
 //! Graph kernels over a built graph, generic over encoding and I/O mode through `Cursor`.
 
 pub mod bfs;
+pub mod khop;
 pub mod pagerank;
 pub mod tc;
 pub mod wcc;

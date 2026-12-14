@@ -9,8 +9,9 @@
 | Build | [`build.rs`](src/build.rs) | Text edge list (plain or gzip) → u64 keys `(src << 32) \| dst` in buckets by source range, in memory or in temporary files (`--tmp`, out of core), sorted per bucket and written in node order. One pass per partition: `out` + `in` for directed graphs, `both` for undirected ones (each edge in both lists, a self-loop once) |
 | Encodings | [`pack.rs`](src/pack.rs) | **fixed**: u32 neighbors. **packed**: blocked delta + bit-packing in 128-entry blocks shared across nodes. Each block header holds the absolute first ID and the bit width. A list's first entry is `zigzag(v - u)`, later entries are gaps to the previous one. Unpacking is NEON (aarch64) or SSE2 (x86-64) over four interleaved lanes |
 | Reordering | [`graph.rs`](src/graph.rs) | `degree` (total degree, descending) and `bfs` (from the highest-degree node over the undirected view) permutations. The graph is rebuilt from the identity build, and `old_of_new.u32` maps results back to the input's IDs |
-| Readers | [`store.rs`](src/store.rs) | `mmap`: zero-copy slices of the mapped files. `pread`: offsets in memory, neighbor data read per node or per morsel into per-thread buffers, with no cache. Both read either encoding |
-| Kernels | [`kernels/`](src/kernels/) | Pull PageRank (fixed iterations, optional decoded cache), direction-optimizing BFS (GAPBS heuristic), Afforest WCC, and degree-ordered triangle count on the simple undirected view. Parallel with rayon over 4,096-node morsels |
+| Readers | [`store.rs`](src/store.rs), [`cache.rs`](src/cache.rs) | `mmap`: zero-copy slices of the mapped files, with an optional `madvise` hint (`--advice random\|sequential`). `pread`: offsets in memory, neighbor data read per node or per morsel into per-thread buffers, through the OS page cache and with no cache of its own. `buffered` (M0-36): the same reads, bypassing the page cache (`F_NOCACHE` on macOS, `O_DIRECT` on Linux), through a block cache of fixed size with CLOCK eviction (`--cache-mib`, `--block-kib`). `--prefetch` asks for a hop's or a batch's data ahead of use: `MADV_WILLNEED`, `F_RDADVISE` / `POSIX_FADV_WILLNEED`, or parallel loads on `--queue-depth` I/O threads. All read either encoding (prefetch: fixed only) |
+| Kernels | [`kernels/`](src/kernels/) | Pull PageRank (fixed iterations, optional decoded cache), direction-optimizing BFS (GAPBS heuristic), Afforest WCC, degree-ordered triangle count on the simple undirected view, and random k-hop queries (M0-36). Parallel with rayon over 4,096-node morsels, k-hop over queries |
+| File workloads | [`files.rs`](src/files.rs) | `rows`: random row fetch in batches (GNN feature gathering); `scan`: parallel sequential scan. Through the same readers (M0-36) |
 
 Files per partition `p`: `p.offsets` (u64 × (n + 1)), `p.fixed` (u32 per entry), `p.blocks` (16-byte headers), `p.words` (packed u32 words). All are little-endian and start at offset 0, so mapped arrays are page-aligned. `meta.json` records the node and edge counts, sizes, the bit-width histogram, and build times.
 
@@ -23,17 +24,21 @@ $ $B build --input $D/soc-LiveJournal1/soc-LiveJournal1.txt --out $D/csr/soc-Liv
 $ $B build --input $D/twitter-2010/twitter-2010.txt.gz --out $D/csr/twitter-2010/none --directed --tmp /fast/scratch
 $ $B reorder --from $D/csr/soc-LiveJournal1/none --out $D/csr/soc-LiveJournal1/bfs --by bfs
 $ $B run --graph $D/csr/soc-LiveJournal1/bfs --kernel pagerank --io pread --encoding packed [--decoded-cache] [--dump scores.f64]
+$ $B run --graph $D/csr/twitter-2010/none --kernel khop --hops 2 --queries 1000 --io buffered --cache-mib 8192 --prefetch
+$ $B rows --file $D/ogbn-papers100M/node_feat.f32 --row-bytes 512 --batch 1024 --batches 1000 --io mmap --advice random
+$ $B scan --file $D/ogbn-papers100M/node_feat.f32 --io pread
 $ $B stats --graph $D/csr/soc-LiveJournal1/bfs
 ```
 
-`run` prints a JSON report: open, prepare (decode cache, triangle orientation), and kernel time, plus the result summary. Under the benchmark harness it also writes those numbers to `$HOPGRAPH_BENCH_METRICS` ([bench/harness.md](../../bench/harness.md)), so M0-35 and M0-36 can measure it as scenarios. `--dump` writes the full per-node result in input-ID order (PageRank f64, BFS distances u32, WCC canonical labels u32).
+`run`, `rows`, and `scan` print a JSON report: open, prepare (decode cache, triangle orientation, warm-up passes), and kernel time, the result summary, and what the I/O mode did (major faults; cache hits, misses, and prefetched blocks). Under the benchmark harness they also write those numbers to `$HOPGRAPH_BENCH_METRICS` ([bench/harness.md](../../bench/harness.md)), so M0-35 and M0-36 can measure them as scenarios. `--dump` writes the full per-node result in input-ID order (PageRank f64, BFS distances u32, WCC canonical labels u32).
 
 ## Verification
 
 - **Unit and end-to-end tests** (`cargo test --release`, run in CI on Linux x86-64 and macOS arm64):
   - every bit width round-trips through pack and both unpackers (SIMD and portable);
   - lists that span, share, and fill blocks decode exactly, in any access order;
-  - a skewed random graph with hubs, duplicate edges, self-loops, and isolated nodes is built in memory and out of core, directed and undirected, in all three node orders. Every kernel is checked against naive implementations under all four readers (mmap/pread × fixed/packed), with and without the decoded cache;
+  - a skewed random graph with hubs, duplicate edges, self-loops, and isolated nodes is built in memory and out of core, directed and undirected, in all three node orders. Every kernel is checked against naive implementations under every reader (mmap with and without a hint, pread, and buffered with a 16-block cache that evicts constantly) and both encodings, with and without the decoded cache, and k-hop with and without prefetching;
+  - `rows` and `scan` return the file's own word sums under every reader, with and without prefetching, on a file no block or chunk size divides;
   - the parser rejects malformed lines and IDs above 2^31 − 1.
 
   Breaking the bottom-up BFS level, or the sign of the zigzag decode, makes the tests fail.
@@ -90,4 +95,4 @@ Twitter-2010's topology-only size (`out` + `in`, no edge IDs) is 11.6 GiB fixed 
 4. **SIMD decode needs explicit intrinsics.** LLVM vectorized the portable unpack loop only in part (176 scalar shifts left on aarch64); the NEON and SSE2 versions vectorize every lane operation.
 5. **The pread reader has no cache.** Per-node random access (top-down BFS, triangle counting) makes one read per node: the baseline the buffered mode of M0-36 improves on.
 
-Speed numbers belong to the harness. The topology layout study ([bench/studies/topology-layout.md](../../bench/studies/topology-layout.md), M0-35) runs `csr-spike run` as `bench/scenarios` over these builds, which scenarios declare as artifacts; M0-36 will do the same for `pread`.
+Speed numbers belong to the harness. The topology layout study ([bench/studies/topology-layout.md](../../bench/studies/topology-layout.md), M0-35) and the I/O mode study ([bench/studies/io-mode.md](../../bench/studies/io-mode.md), M0-36) run the spike as `bench/scenarios` over these builds, which scenarios declare as artifacts.

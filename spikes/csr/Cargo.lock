@@ -32,6 +32,7 @@ name = "csr-spike"
 version = "0.0.0"
 dependencies = [
  "flate2",
+ "libc",
  "memmap2",
  "rayon",
  "serde_json",
