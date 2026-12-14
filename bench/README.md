@@ -11,6 +11,7 @@ The benchmark harness, scenarios, dataset scripts, and results history. It is bu
 | Algorithm baselines: NetworKit, GAPBS, igraph ([`baselines/`](baselines/README.md)) | M0-31 [#23](https://github.com/jasonsgraham/hopgraph/issues/23) |
 | Topology layout study ([`studies/topology-layout.md`](studies/topology-layout.md)) | M0-35 [#27](https://github.com/jasonsgraham/hopgraph/issues/27) |
 | I/O mode study ([`studies/io-mode.md`](studies/io-mode.md)) | M0-36 [#28](https://github.com/jasonsgraham/hopgraph/issues/28) |
+| Factorized representation study ([`spikes/factorized`](../spikes/factorized/README.md), scenarios `fz-*`) | M0-37 [#29](https://github.com/jasonsgraham/hopgraph/issues/29) |
 | Other baselines: DuckDB, GDS, Kùzu and LadybugDB, PyG | M0-30, M0-32 to M0-34 |
 
 ## Contract with CI
