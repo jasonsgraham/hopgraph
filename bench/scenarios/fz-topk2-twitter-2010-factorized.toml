@@ -1,0 +1,21 @@
+# Generated for the M0-37 factorized-representation spike (spikes/factorized/README.md).
+description = "2-hop from the highest out-degree node RETURN c, count(*) ORDER BY count(*) DESC LIMIT 10, factorized"
+system = "factorized-spike"
+suites = ["factorized-study"]
+cache = ["warm"]
+reps = 5
+warmups = 1
+threads = 8
+timeout_s = 600
+command = ["{repo}/spikes/factorized/target/release/factorized-spike", "query", "--hops", "out,out", "--agg", "topk", "--mode", "factorized", "--graph", "{input.graph}", "--threads", "{threads}"]
+version_command = ["git", "-C", "{repo}", "log", "-1", "--format=factorized-spike %h", "--", "spikes/factorized"]
+
+[artifacts.graph]
+path = "csr/twitter-2010/none"
+files = ["meta.json", "out.offsets", "out.fixed", "in.offsets"]
+from = ["twitter-2010/twitter-2010.txt.gz"]
+build = "spikes/csr/target/release/csr-spike build --input $HOPGRAPH_DATA/twitter-2010/twitter-2010.txt.gz --out $HOPGRAPH_DATA/csr/twitter-2010/none --directed --tmp $HOPGRAPH_DATA/tmp"
+identity = "meta.json"
+
+[expect]
+stdout_regex = "top_count\":211945\\b"
