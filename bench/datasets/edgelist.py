@@ -1,4 +1,5 @@
-"""Converts NumPy edge_index arrays in .npz files to text edge lists (bench/datasets/fetch).
+"""Converts NumPy arrays in .npz files for bench/datasets/fetch: edge_index to text edge lists, and
+any array to its raw bytes.
 
 Formatting integers is CPU-bound pure Python, so batches are formatted in parallel with the
 executor specs/python-runtime.md prescribes for the running interpreter: threads when the GIL is
@@ -169,3 +170,25 @@ def npz_edges(npz: Path, name: str, out: Path, batch: int = BATCH, workers: int 
                         dst.write(pending.popleft().result())
         tmp.replace(out)
         return edges
+
+
+def npz_raw(npz: Path, name: str, out: Path, descr: str, shape: tuple[int, ...]) -> None:
+    """Writes the data of array `name` from an .npz as raw bytes, without the .npy header, after
+    checking that it is C-order with the given dtype and shape: row r of a 2-D array starts at byte
+    r * shape[1] * itemsize. Streams in 16 MiB chunks, so memory stays flat for any array size."""
+    member = f"{name}.npy"
+    with zipfile.ZipFile(npz) as z, z.open(member) as f:
+        actual_descr, fortran, actual_shape, _ = read_npy_header(f)
+        if (actual_descr, actual_shape) != (descr, tuple(shape)) or (fortran and len(shape) > 1):
+            raise EdgeListError(f"{member}: {actual_descr} {actual_shape}{' Fortran order' if fortran else ''}, "
+                                f"expected C-order {descr} {tuple(shape)}")
+        left = int(descr[2:])
+        for dim in shape:
+            left *= dim
+        tmp = out.with_name(out.name + ".tmp")
+        with open(tmp, "wb") as dst:
+            while left:
+                left -= dst.write(read_exact(f, min(left, 16 * 2**20)))
+            if f.read(1):
+                raise EdgeListError(f"{member}: data continues past {tuple(shape)}")
+        tmp.replace(out)

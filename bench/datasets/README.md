@@ -4,14 +4,14 @@ Scripted, checksummed acquisition of every benchmark dataset (M0-07, [#7](https:
 
 | Dataset | Tier | Nodes | Edges | Directed | Source format | On disk |
 | :--- | :--- | ---: | ---: | :--- | :--- | ---: |
-| soc-LiveJournal1 | small | 4.8M | 69.0M | yes | SNAP edge list (gzip) | 0.3 GB |
-| com-Orkut | small | 3.1M | 117.2M | no | SNAP edge list (gzip) | 0.5 GB |
+| soc-LiveJournal1 | small | 4.8M | 69.0M | yes | SNAP edge list (gzip) → plain and comment-free text | 2.4 GB |
+| com-Orkut | small | 3.1M | 117.2M | no | SNAP edge list (gzip) → plain and comment-free text | 4 GB |
 | ogbn-arxiv | small | 169K | 1.2M | yes | OGB raw CSV (zip) | 0.2 GB |
 | LDBC SNB SF1 | small | 3.2M | 17.3M | yes | LDBC CsvBasic → Kùzu 0.11.3 export | 4 GB |
 | ogbn-products | full | 2.4M | 61.9M | no | OGB raw CSV (zip) | 3 GB |
-| twitter-2010 | full | 41.7M | 1.47B | yes | SNAP edge list (gzip) | 6 GB |
-| com-Friendster | full | 65.6M | 1.81B | no | SNAP edge list (gzip) | 10 GB |
-| ogbn-papers100M | full | 111.1M | 1.62B | yes | OGB NumPy `.npz` (zip) → text edge list | 150 GB |
+| twitter-2010 | full | 41.7M | 1.47B | yes | SNAP edge list (gzip) → plain text | 32 GB |
+| com-Friendster | full | 65.6M | 1.81B | no | SNAP edge list (gzip) → plain text | 42 GB |
+| ogbn-papers100M | full | 111.1M | 1.62B | yes | OGB NumPy `.npz` (zip) → text edge list, raw float32 features | 207 GB |
 
 LDBC counts are the Kùzu export's node and relationship rows (8 node and 23 relationship tables).
 

@@ -284,6 +284,14 @@ def step_npz_edges(data: Path, step: dict, _jobs: int) -> None:
     log(f"wrote    {step['output']}: {n:,} edges")
 
 
+def step_npz_raw(data: Path, step: dict, _jobs: int) -> None:
+    try:
+        edgelist.npz_raw(data / step["input"], step["array"], data / step["output"], step["dtype"], tuple(step["shape"]))
+    except edgelist.EdgeListError as e:
+        raise FetchError(str(e)) from e
+    log(f"wrote    {step['output']}: {step['dtype']} {tuple(step['shape'])}")
+
+
 def step_kuzu_ldbc(data: Path, step: dict, _jobs: int) -> None:
     try:
         import kuzu
@@ -325,7 +333,7 @@ def staging(out: Path) -> Path:
 
 STEPS = {
     "unzip": step_unzip, "gunzip": step_gunzip, "uncomment": step_uncomment, "untar": step_untar,
-    "npz-edges": step_npz_edges, "kuzu-ldbc": step_kuzu_ldbc,
+    "npz-edges": step_npz_edges, "npz-raw": step_npz_raw, "kuzu-ldbc": step_kuzu_ldbc,
 }
 
 
