@@ -90,4 +90,4 @@ Twitter-2010's topology-only size (`out` + `in`, no edge IDs) is 11.6 GiB fixed 
 4. **SIMD decode needs explicit intrinsics.** LLVM vectorized the portable unpack loop only in part (176 scalar shifts left on aarch64); the NEON and SSE2 versions vectorize every lane operation.
 5. **The pread reader has no cache.** Per-node random access (top-down BFS, triangle counting) makes one read per node: the baseline the buffered mode of M0-36 improves on.
 
-Speed numbers belong to the harness: M0-35 and M0-36 run `csr-spike run` as `bench/scenarios`, which also need a way to declare built artifacts such as these directories as inputs (today's scenarios take only `datasets.lock` paths).
+Speed numbers belong to the harness. The topology layout study ([bench/studies/topology-layout.md](../../bench/studies/topology-layout.md), M0-35) runs `csr-spike run` as `bench/scenarios` over these builds, which scenarios declare as artifacts; M0-36 will do the same for `pread`.
