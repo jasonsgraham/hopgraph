@@ -160,7 +160,7 @@ class LockPins(unittest.TestCase):
 def npy(values, shape, descr="<i8", fortran=False) -> bytes:
     header = repr({"descr": descr, "fortran_order": fortran, "shape": shape}).encode()
     header += b" " * (-(len(header) + 11) % 64) + b"\n"
-    code = {"<i8": "q", "<i4": "i", "<u4": "I"}[descr]
+    code = {"<i8": "q", "<i4": "i", "<u4": "I", "<f4": "f"}[descr]
     return b"\x93NUMPY\x01\x00" + struct.pack("<H", len(header)) + header + struct.pack(f"<{len(values)}{code}", *values)
 
 
@@ -169,6 +169,20 @@ def write_npz(path: Path, data: bytes, compression=zipfile.ZIP_STORED) -> Path:
         z.writestr("node_feat.npy", npy([1, 2], (2,)))
         z.writestr("edge_index.npy", data)
     return path
+
+
+class NpzRaw(unittest.TestCase):
+    def test_writes_the_array_data_without_header_and_checks_layout(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        values = [i / 4 for i in range(6)]
+        with zipfile.ZipFile(tmp / "f.npz", "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("node_feat.npy", npy(values, (3, 2), "<f4"))
+        edgelist.npz_raw(tmp / "f.npz", "node_feat", tmp / "feat.f32", "<f4", (3, 2))
+        self.assertEqual((tmp / "feat.f32").read_bytes(), struct.pack("<6f", *values))
+        with self.assertRaisesRegex(edgelist.EdgeListError, r"expected C-order <f4 \(2, 3\)"):
+            edgelist.npz_raw(tmp / "f.npz", "node_feat", tmp / "other.f32", "<f4", (2, 3))
+        self.assertFalse((tmp / "other.f32").exists())
 
 
 class NpzEdges(unittest.TestCase):

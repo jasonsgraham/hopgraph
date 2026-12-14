@@ -53,6 +53,10 @@
       "size": 29040975979,
       "sha256": "3ac31b97e1bc77f2fdbfdfccf5bd869b7ee9a544e06c6dc1ac2b3dae3e2fa7f4"
     },
+    "ogbn-papers100M/node_feat.f32": {
+      "size": 56862697472,
+      "sha256": "3a95048e3c3b23551ffb6a73faa6bb2f05f6d23c10011e36d6b169ba2023c6b9"
+    },
     "ogbn-papers100M/ogb": {
       "files": 5,
       "size": 59903157718,

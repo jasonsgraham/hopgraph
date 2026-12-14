@@ -4,8 +4,8 @@
 # by a tree hash over sorted relative paths and file hashes). Paths are relative to the data
 # directory: $HOPGRAPH_DATA, default bench/data/.
 #
-# Tiers: `small` fits any development machine (about 1 GB downloaded, 3 GB on disk); `full` adds
-# the 1B+ edge graphs and needs about 170 GB (159 GiB measured), so it runs on the benchmark machines
+# Tiers: `small` fits any development machine (about 1 GB downloaded, 9 GB on disk); `full` adds
+# the 1B+ edge graphs and needs about 290 GB (271 GiB measured), so it runs on the benchmark machines
 # (bench/machines.md).
 #
 # Steps:
@@ -16,6 +16,8 @@
 #               lacks the codec)
 #   npz-edges   write NumPy array `array` (2xE or Ex2 integers) from `input` as a text edge list
 #               `output`: one "src,dst" line per edge, no header
+#   npz-raw     write NumPy array `array` from `input` as raw bytes to `output`, without the .npy
+#               header, after checking it is C-order `dtype` with `shape` (random row fetch)
 #   kuzu-ldbc   load LDBC SNB CsvBasic `input` into Kùzu (kuzu-ldbc-sf1.cypher) and write
 #               `EXPORT DATABASE` output to `output` (Parquet) and `output_csv` (CSV with headers);
 #               needs kuzu==0.11.3 (bench/datasets/requirements.txt)
@@ -27,7 +29,7 @@ homepage = "https://snap.stanford.edu/data/soc-LiveJournal1.html"
 directed = true
 nodes = 4_847_571
 edges = 68_993_773
-disk_gb = 0.3
+disk_gb = 2.4
 format = "Tab-separated edge list, '#' comment header, gzip"
 
 [[dataset.download]]
@@ -52,7 +54,7 @@ homepage = "https://snap.stanford.edu/data/com-Orkut.html"
 directed = false
 nodes = 3_072_441
 edges = 117_185_083
-disk_gb = 0.5
+disk_gb = 4
 format = "Tab-separated undirected edge list (each edge once), '#' comment header, gzip"
 
 [[dataset.download]]
@@ -145,7 +147,7 @@ homepage = "https://snap.stanford.edu/data/twitter-2010.html"
 directed = true
 nodes = 41_652_230
 edges = 1_468_365_182
-disk_gb = 6
+disk_gb = 32
 format = "Space-separated edge list, no header, gzip"
 
 [[dataset.download]]
@@ -165,7 +167,7 @@ homepage = "https://snap.stanford.edu/data/com-Friendster.html"
 directed = false
 nodes = 65_608_366
 edges = 1_806_067_135
-disk_gb = 10
+disk_gb = 42
 format = "Tab-separated undirected edge list (each edge once), '#' comment header, gzip"
 
 [[dataset.download]]
@@ -185,8 +187,8 @@ homepage = "https://ogb.stanford.edu/docs/nodeprop/#ogbn-papers100M"
 directed = true
 nodes = 111_059_956
 edges = 1_615_685_872
-disk_gb = 150
-format = "OGB binary: ogb/raw/data.npz (edge_index, node_feat 128-dim, node_year), node-label.npz; splits in ogb/split/; edges.csv is edge_index as text"
+disk_gb = 207
+format = "OGB binary: ogb/raw/data.npz (edge_index, node_feat 128-dim, node_year), node-label.npz; splits in ogb/split/; edges.csv is edge_index as text; node_feat.f32 is node_feat as raw little-endian float32, row-major, 512 bytes per node"
 
 [[dataset.download]]
 path = "ogbn-papers100M/papers100M-bin.zip"
@@ -205,3 +207,11 @@ op = "npz-edges"
 input = "ogbn-papers100M/ogb/raw/data.npz"
 array = "edge_index"
 output = "ogbn-papers100M/edges.csv"
+
+[[dataset.step]]
+op = "npz-raw"
+input = "ogbn-papers100M/ogb/raw/data.npz"
+array = "node_feat"
+dtype = "<f4"
+shape = [111_059_956, 128]
+output = "ogbn-papers100M/node_feat.f32"
