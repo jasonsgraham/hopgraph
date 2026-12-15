@@ -1,0 +1,63 @@
+{
+  "corpus_version": 1,
+  "description": "Sniffed property types: integer widths, float, boolean tokens (`F` is false), ISO date, timestamp with a space or `T` and fractional seconds, and timestamps with offsets, normalized to UTC.",
+  "covers": ["types.integer_width", "types.bool", "types.date", "types.timestamp", "types.timestamp_tz"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "nodes.csv", "role": "nodes", "id": "id"},
+      {"path": "links.csv", "role": "edges", "type": "LINK"}
+    ]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 2,
+    "edges": 1,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [
+          {
+            "id": 1,
+            "properties": {
+              "small": 5,
+              "big": 3000000000,
+              "ratio": 0.5,
+              "flag": true,
+              "day": "2026-03-01",
+              "at": "2026-03-01T09:30:00",
+              "at_tz": "2026-03-01T07:30:00Z"
+            }
+          },
+          {
+            "id": 2,
+            "properties": {
+              "small": -7,
+              "big": -1,
+              "ratio": 2.25,
+              "flag": false,
+              "day": "2026-12-31",
+              "at": "2026-12-31T23:59:59.5",
+              "at_tz": "2026-12-31T23:59:59Z"
+            }
+          }
+        ]
+      }
+    },
+    "labels": {"Node": 2},
+    "relationship_types": {"LINK": {"directed": true, "edges": [[1, 2]]}},
+    "property_types": {
+      "nodes": {
+        "default": {
+          "small": "int8",
+          "big": "int64",
+          "ratio": "float64",
+          "flag": "bool",
+          "day": "date",
+          "at": "timestamp",
+          "at_tz": "timestamp_tz"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "A directed adjacency list: the first field is the source of an edge to every later field.",
+  "covers": ["role.adjacency"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "follows.adj"}]},
+  "sniff": {"resolved": {"/inputs/0/role": "adjacency", "/inputs/0/type": "FOLLOWS"}, "findings": []},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"FOLLOWS": {"directed": true, "edges": [[1, 2], [1, 3], [2, 3]]}}
+  }
+}

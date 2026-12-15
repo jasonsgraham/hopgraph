@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "The same pairs in a directed type: 4 of the 5 edges have their reverse, and the report says so.",
+  "covers": ["graph.reciprocity_report"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "pairs.txt", "type": "FOLLOWS"}]},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 5,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"FOLLOWS": {"directed": true, "edges": [[1, 2], [2, 1], [2, 3], [3, 2], [1, 3]]}}
+  },
+  "report": {"reciprocity": {"FOLLOWS": 0.8}}
+}

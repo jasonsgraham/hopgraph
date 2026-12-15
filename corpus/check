@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Validates the messy-input corpus (corpus/README.md).
+
+    check [--list]
+
+For every fixture in corpus/fixtures/<area>/<name>/:
+  - expected.json validates against expected.schema.json, and its spec against
+    specs/ingest-spec.schema.json (a fixture expecting a structure error must fail that schema);
+  - every input path resolves to files in the fixture (or, for {http} and {s3} paths, in the
+    corpus), every file in the fixture is read by some input, and `input_not_found` fixtures match
+    nothing;
+  - the graph is consistent: counts against lists, IDs against namespaces and their ID types,
+    endpoints against namespaces, deduplicated types without repeated pairs, labels, self-loop and
+    reciprocity counters;
+  - every case in coverage.json has a fixture, and every tag a fixture names is a case.
+Binary fixtures are decoded and compared with the data in corpus/generate.
+
+Needs jsonschema (pip install jsonschema); otherwise standard library only, Python 3.11+.
+"""
+
+from __future__ import annotations
+
+__lazy_modules__ = [
+    "argparse", "ast", "glob", "gzip", "importlib", "importlib.machinery", "importlib.util", "json", "struct", "zipfile",
+]
+
+import argparse
+import ast
+import glob
+import gzip
+import importlib
+import importlib.machinery
+import importlib.util
+import json
+import struct
+import sys
+import zipfile
+from pathlib import Path
+
+CORPUS = Path(__file__).resolve().parent
+FIXTURES = CORPUS / "fixtures"
+INGEST_SCHEMA = CORPUS.parent / "specs" / "ingest-spec.schema.json"
+STRUCTURE_ERRORS = {"spec_invalid", "spec_unknown_field", "spec_version_unsupported"}
+INT64 = (-(2**63), 2**63 - 1)
+UINT64_MAX = 2**64 - 1
+
+
+def load_generate():
+    loader = importlib.machinery.SourceFileLoader("corpus_generate", str(CORPUS / "generate"))
+    spec = importlib.util.spec_from_loader("corpus_generate", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def validator(schema_path: Path):
+    try:
+        jsonschema = importlib.import_module("jsonschema")
+    except ImportError:
+        sys.exit("corpus/check needs jsonschema: pip install jsonschema")
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    cls = jsonschema.validators.validator_for(schema)
+    cls.check_schema(schema)
+    return cls(schema)
+
+
+def schema_errors(v, instance) -> list[str]:
+    return [f"{'/'.join(str(p) for p in e.absolute_path) or '(root)'}: {e.message}" for e in v.iter_errors(instance)]
+
+
+def fixture_dirs() -> list[Path]:
+    """Every <area>/<name> directory under fixtures/."""
+    return sorted(d for area in FIXTURES.iterdir() if area.is_dir() for d in area.iterdir() if d.is_dir())
+
+
+def expand(fixture: Path, path: str) -> list[Path]:
+    """The files one `path` entry names (ingest-spec.md, Paths): a file, a glob, or a directory."""
+    for placeholder in ("{http}", "{s3}"):
+        if path.startswith(placeholder + "/"):
+            base, path = FIXTURES, path[len(placeholder) + 1:]
+            break
+    else:
+        base = fixture
+    target = base / path
+    if any(c in path for c in "*?["):
+        return sorted((Path(p) for p in glob.glob(str(target), recursive=True) if Path(p).is_file()), key=lambda p: str(p).encode())
+    if target.is_dir():
+        kuzu = (target / "schema.cypher").is_file() and (target / "copy.cypher").is_file()
+        if kuzu:  # a Kùzu export: the translator reads everything in it
+            return sorted(p for p in target.rglob("*") if p.is_file())
+        return sorted(p for p in target.iterdir() if p.is_file() and not p.name.startswith((".", "_")))
+    return [target] if target.is_file() else []
+
+
+def id_ok(value, id_type: str) -> bool:
+    if id_type == "string":
+        return isinstance(value, str)
+    if not isinstance(value, int) or isinstance(value, bool):
+        return False
+    if id_type == "int64":
+        return INT64[0] <= value <= INT64[1]
+    return 0 <= value <= UINT64_MAX
+
+
+def check_graph(e: dict, spec: dict, problems: list[str]) -> None:
+    g = e["graph"]
+    namespaces: dict[str, set] = {}
+    labelled_all, label_counts, total = True, {}, 0
+    for ns, info in g["namespaces"].items():
+        ids = []
+        for n in info["nodes"]:
+            node_id = n["id"] if isinstance(n, dict) else n
+            ids.append(node_id)
+            if not id_ok(node_id, info["id_type"]):
+                problems.append(f"namespace {ns}: ID {node_id!r} isn't a valid {info['id_type']}")
+            if isinstance(n, dict) and "labels" in n:
+                for label in n["labels"]:
+                    label_counts[label] = label_counts.get(label, 0) + 1
+            else:
+                labelled_all = False
+        if len(set(ids)) != len(ids):
+            problems.append(f"namespace {ns}: repeated node IDs")
+        namespaces[ns] = set(ids)
+        total += len(ids)
+    if total != g["nodes"]:
+        problems.append(f"graph.nodes is {g['nodes']}, but the namespaces list {total} nodes")
+    if labelled_all and label_counts != g["labels"]:
+        problems.append(f"graph.labels {g['labels']} doesn't match the nodes' labels {label_counts}")
+
+    authored_types = spec.get("relationship_types", {}) if isinstance(spec.get("relationship_types"), dict) else {}
+    edges, self_loops = 0, 0
+    for t, info in g["relationship_types"].items():
+        directed = info["directed"]
+        authored = authored_types.get(t, {})
+        if "directed" in authored and authored["directed"] != directed:
+            problems.append(f"type {t}: directed is {directed}, but the spec says {authored['directed']}")
+        pairs = []
+        for edge in info["edges"]:
+            ends = []
+            for end, default_ns in ((edge[0], info.get("source_namespace", "default")), (edge[1], info.get("target_namespace", "default"))):
+                ns, node_id = (end["namespace"], end["id"]) if isinstance(end, dict) else (default_ns, end)
+                if node_id not in namespaces.get(ns, set()):
+                    problems.append(f"type {t}: endpoint {node_id!r} isn't a node of namespace {ns}")
+                ends.append((ns, node_id))
+            if ends[0] == ends[1]:
+                self_loops += 1
+            pairs.append(tuple(ends) if directed else tuple(sorted(ends, key=repr)))
+        if authored.get("duplicates") == "dedupe" and len(set(pairs)) != len(pairs):
+            problems.append(f"type {t}: duplicates is dedupe, but the expected edges repeat a pair")
+        edges += len(info["edges"])
+        reciprocity = e.get("report", {}).get("reciprocity", {})
+        if t in reciprocity and directed and pairs:
+            have = set(pairs)
+            measured = sum((b, a) in have for a, b in pairs) / len(pairs)
+            if abs(measured - reciprocity[t]) > 1e-9:
+                problems.append(f"type {t}: reciprocity {reciprocity[t]} but the edges give {measured}")
+    if edges != g["edges"]:
+        problems.append(f"graph.edges is {g['edges']}, but the types list {edges} edges")
+    report = e.get("report", {})
+    if "self_loops" in report and report["self_loops"] != self_loops:
+        problems.append(f"report.self_loops is {report['self_loops']}, but the edges have {self_loops}")
+    if "rejects" in e and report.get("rows_rejected", len(e["rejects"])) != len(e["rejects"]):
+        problems.append("report.rows_rejected doesn't match the rejects list")
+
+
+def check_fixture(d: Path, schema, ingest, problems: list[str]) -> set[str]:
+    path = d / "expected.json"
+    if not path.is_file():
+        problems.append("no expected.json")
+        return set()
+    try:
+        e = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as err:
+        problems.append(f"expected.json: {err}")
+        return set()
+    errs = schema_errors(schema, e)
+    if errs:
+        problems.extend(f"expected.json: {m}" for m in errs)
+        return set()
+    spec = e["spec"]
+    code = e.get("error", {}).get("code")
+    spec_errs = schema_errors(ingest, spec)
+    if code in STRUCTURE_ERRORS:
+        if not spec_errs:
+            problems.append(f"expects {code}, but the spec is valid against ingest-spec.schema.json")
+    elif spec_errs:
+        problems.extend(f"spec: {m}" for m in spec_errs)
+
+    read: set[Path] = set()
+    for i, inp in enumerate(spec.get("inputs", []) if isinstance(spec.get("inputs"), list) else []):
+        raw = inp.get("path") if isinstance(inp, dict) else None
+        for p in ([raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []):
+            files = expand(d, p)
+            if not files and code != "input_not_found":
+                problems.append(f"inputs/{i}: path {p!r} matches no file")
+            if files and code == "input_not_found" and e["error"].get("pointer") == f"/inputs/{i}/path":
+                problems.append(f"inputs/{i}: expects input_not_found, but {p!r} matches files")
+            read.update(f.resolve() for f in files)
+    for f in sorted(d.rglob("*")):
+        # Directory inputs skip names starting with "." or "_" (ingest-spec.md, Paths); fixtures
+        # include such files on purpose.
+        skipped = f.name.startswith((".", "_"))
+        if f.is_file() and f.name != "expected.json" and not skipped and f.resolve() not in read:
+            problems.append(f"{f.relative_to(d)} isn't read by any input")
+    if e["outcome"] == "error" and e["error"].get("file"):
+        name = e["error"]["file"]
+        if not name.startswith("{") and not (d / name).is_file():
+            problems.append(f"error.file {name!r} isn't in the fixture")
+    if e["outcome"] == "graph":
+        check_graph(e, spec, problems)
+    return set(e["covers"])
+
+
+def decode_npy(data: bytes) -> tuple[str, tuple, bytes]:
+    if data[:8] != b"\x93NUMPY\x01\x00":
+        raise ValueError("not an .npy version 1.0 file")
+    (n,) = struct.unpack("<H", data[8:10])
+    header = ast.literal_eval(data[10:10 + n].decode("latin-1"))
+    return header["descr"], tuple(header["shape"]), data[10 + n:]
+
+
+def check_binary(gen, problems: list[str]) -> None:
+    for rel, (kind, arg) in gen.BINARY.items():
+        path = FIXTURES / rel
+        if not path.exists():
+            problems.append(f"{rel}: missing; run corpus/generate")
+            continue
+        try:
+            data = path.read_bytes() if path.is_file() else b""
+            if kind == "gzip":
+                ok = gzip.decompress(data) == arg
+            elif kind == "gzip_members":
+                ok = gzip.decompress(data) == b"".join(arg) and data.count(b"\x1f\x8b\x08") >= len(arg)
+            elif kind == "zstd":
+                try:
+                    zstd = importlib.import_module("compression.zstd")
+                except ImportError:
+                    continue  # checked where Python 3.14+ runs it
+                ok = zstd.decompress(data) == arg
+            elif kind == "npy":
+                ok = data == gen.npy_bytes(arg)
+            elif kind in ("npz_stored", "npz_deflated"):
+                want = zipfile.ZIP_STORED if kind == "npz_stored" else zipfile.ZIP_DEFLATED
+                with zipfile.ZipFile(path) as z:
+                    infos = {i.filename: i for i in z.infolist()}
+                    ok = set(infos) == {f"{m}.npy" for m in arg} and all(
+                        infos[f"{m}.npy"].compress_type == want and z.read(f"{m}.npy") == gen.npy_bytes(a) for m, a in arg.items()
+                    )
+            else:  # arrow, kuzu: presence only (regenerating needs pyarrow or kuzu)
+                ok = True
+        except (OSError, ValueError, zipfile.BadZipFile, EOFError) as err:
+            problems.append(f"{rel}: {err}")
+            continue
+        if not ok:
+            problems.append(f"{rel}: content differs from corpus/generate's data; run corpus/generate")
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--list", action="store_true", help="list fixtures and the cases they cover")
+    a = p.parse_args()
+    coverage = json.loads((CORPUS / "coverage.json").read_text(encoding="utf-8"))
+    if a.list:
+        for d in fixture_dirs():
+            e = json.loads((d / "expected.json").read_text(encoding="utf-8"))
+            print(f"{d.relative_to(FIXTURES)!s:40} {e['outcome']:5}  {', '.join(e['covers'])}")
+        return 0
+    schema, ingest = validator(CORPUS / "expected.schema.json"), validator(INGEST_SCHEMA)
+    failures, covered = 0, set()
+    for d in fixture_dirs():
+        problems: list[str] = []
+        tags = check_fixture(d, schema, ingest, problems)
+        unknown = tags - set(coverage["cases"])
+        if unknown:
+            problems.append(f"covers unknown case(s): {', '.join(sorted(unknown))}")
+        covered |= tags
+        for msg in problems:
+            print(f"{d.relative_to(FIXTURES)}: {msg}")
+        failures += bool(problems)
+    problems = []
+    check_binary(load_generate(), problems)
+    for msg in problems:
+        print(msg)
+    missing = sorted(set(coverage["cases"]) - covered)
+    for tag in missing:
+        print(f"coverage: no fixture covers {tag} ({coverage['cases'][tag]})")
+    n = len(fixture_dirs())
+    bad = failures + len(problems) + len(missing)
+    print(f"corpus: {n} fixtures, {len(covered & set(coverage['cases']))}/{len(coverage['cases'])} cases covered, {bad} problem(s)")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

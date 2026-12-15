@@ -1,0 +1,53 @@
+{
+  "corpus_version": 1,
+  "description": "A bipartite graph whose paper and author IDs collide: paper 7 and author 7 are different nodes, each labeled by its namespace.",
+  "covers": ["graph.namespaces"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "papers.csv", "role": "nodes", "id": "id", "id_namespace": "Paper"},
+      {"path": "authors.csv", "role": "nodes", "id": "id", "id_namespace": "Author"},
+      {
+        "path": "writes.csv",
+        "role": "edges",
+        "source": "author_id",
+        "target": "paper_id",
+        "source_namespace": "Author",
+        "target_namespace": "Paper",
+        "type": "WROTE",
+        "on_missing_endpoint": "fail"
+      }
+    ],
+    "namespaces": {"Paper": {"id_type": "int64"}, "Author": {"id_type": "int64"}}
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 4,
+    "edges": 3,
+    "namespaces": {
+      "Paper": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 7, "labels": ["Paper"], "properties": {"title": "Graph Theory"}},
+          {"id": 8, "labels": ["Paper"], "properties": {"title": "Networks"}}
+        ]
+      },
+      "Author": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 7, "labels": ["Author"], "properties": {"name": "Ada"}},
+          {"id": 9, "labels": ["Author"], "properties": {"name": "Grace"}}
+        ]
+      }
+    },
+    "labels": {"Paper": 2, "Author": 2},
+    "relationship_types": {
+      "WROTE": {
+        "directed": true,
+        "source_namespace": "Author",
+        "target_namespace": "Paper",
+        "edges": [[7, 7, {"position": 1}], [9, 7, {"position": 2}], [9, 8, {"position": 1}]]
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "corpus_version": 1,
+  "description": "Line 2 holds `café` in Latin-1: byte 0xE9 isn't valid UTF-8, and the error names the field it is in.",
+  "covers": ["dialect.invalid_utf8"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv", "role": "edges"}]},
+  "outcome": "error",
+  "error": {"code": "parse_error", "input": "edges", "file": "edges.csv", "line": 2, "column": 3, "expected": "UTF-8"}
+}

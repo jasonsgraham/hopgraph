@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "`//` comment lines, before the header and between records.",
+  "covers": ["dialect.comment_slash"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv"}]},
+  "sniff": {"resolved": {"/inputs/0/csv/comment": ["//"], "/inputs/0/csv/header": true}, "findings": []},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"EDGES": {"directed": true, "edges": [[1, 2], [1, 3], [2, 3], [3, 1]]}}
+  }
+}

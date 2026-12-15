@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jasonsgraham/hopgraph/corpus/expected.schema.json",
+  "title": "HopGraph corpus expected outcome, version 1",
+  "description": "Normative prose: corpus/README.md. The embedded `spec` is an authored ingest spec (specs/ingest-spec.schema.json), checked separately by corpus/check.",
+  "type": "object",
+  "required": ["corpus_version", "description", "covers", "spec", "outcome"],
+  "additionalProperties": false,
+  "properties": {
+    "corpus_version": { "const": 1 },
+    "description": { "type": "string", "minLength": 1 },
+    "covers": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_-]+)+$" } },
+    "spec": { "type": "object" },
+    "settings": { "type": "object", "additionalProperties": { "type": ["boolean", "integer", "string"] } },
+    "sniff": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resolved": { "type": "object", "propertyNames": { "$ref": "#/$defs/pointer" } },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pointer", "confidence"],
+            "additionalProperties": false,
+            "properties": { "pointer": { "$ref": "#/$defs/pointer" }, "confidence": { "enum": ["low", "high"] } }
+          }
+        }
+      }
+    },
+    "outcome": { "enum": ["graph", "error"] },
+    "graph": { "$ref": "#/$defs/graph" },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "implicit_nodes": { "$ref": "#/$defs/count" },
+        "missing_endpoints": { "$ref": "#/$defs/count" },
+        "duplicates_dropped": { "$ref": "#/$defs/count" },
+        "self_loops": { "$ref": "#/$defs/count" },
+        "rows_rejected": { "$ref": "#/$defs/count" },
+        "reciprocity": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 } }
+      }
+    },
+    "rejects": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["input", "file", "line", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "input": { "type": "string" },
+          "file": { "type": "string" },
+          "line": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["code"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z_]+$" },
+        "pointer": { "$ref": "#/$defs/pointer" },
+        "suggestion": { "type": "string" },
+        "input": { "type": "string" },
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "string" }] },
+        "text": { "type": "string" },
+        "expected": { "type": "string" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "outcome": { "const": "graph" } } },
+      "then": { "required": ["graph"], "not": { "required": ["error"] } },
+      "else": { "required": ["error"], "allOf": [{ "not": { "required": ["graph"] } }, { "not": { "required": ["report"] } }, { "not": { "required": ["rejects"] } }] }
+    }
+  ],
+  "$defs": {
+    "pointer": { "type": "string", "pattern": "^(/([^~/]|~[01])*)+$" },
+    "count": { "type": "integer", "minimum": 0 },
+    "id": { "type": ["integer", "string"] },
+    "endpoint": {
+      "oneOf": [
+        { "$ref": "#/$defs/id" },
+        {
+          "type": "object",
+          "required": ["namespace", "id"],
+          "additionalProperties": false,
+          "properties": { "namespace": { "type": "string" }, "id": { "$ref": "#/$defs/id" } }
+        }
+      ]
+    },
+    "properties": { "type": "object" },
+    "graph": {
+      "type": "object",
+      "required": ["nodes", "edges", "namespaces", "labels", "relationship_types"],
+      "additionalProperties": false,
+      "properties": {
+        "nodes": { "$ref": "#/$defs/count" },
+        "edges": { "$ref": "#/$defs/count" },
+        "namespaces": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["id_type", "nodes"],
+            "additionalProperties": false,
+            "properties": {
+              "id_type": { "enum": ["int64", "uint64", "string"] },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/id" },
+                    {
+                      "type": "object",
+                      "required": ["id"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": { "$ref": "#/$defs/id" },
+                        "labels": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+                        "properties": { "$ref": "#/$defs/properties" }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "labels": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } },
+        "relationship_types": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["directed", "edges"],
+            "additionalProperties": false,
+            "properties": {
+              "directed": { "type": "boolean" },
+              "source_namespace": { "type": "string" },
+              "target_namespace": { "type": "string" },
+              "edges": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 3,
+                  "prefixItems": [{ "$ref": "#/$defs/endpoint" }, { "$ref": "#/$defs/endpoint" }, { "$ref": "#/$defs/properties" }]
+                }
+              }
+            }
+          }
+        },
+        "property_types": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "nodes": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } } },
+            "edges": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } } }
+          }
+        }
+      }
+    }
+  }
+}

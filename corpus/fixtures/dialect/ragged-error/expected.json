@@ -1,0 +1,16 @@
+{
+  "corpus_version": 1,
+  "description": "Line 3 has two fields where the header has three. With `ragged_rows: error` (the default) that is a parse error at the first missing field.",
+  "covers": ["dialect.ragged_error", "error.parse_error"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv"}]},
+  "outcome": "error",
+  "error": {
+    "code": "parse_error",
+    "input": "edges",
+    "file": "edges.csv",
+    "line": 3,
+    "column": 3,
+    "text": "1,3",
+    "expected": "3 fields"
+  }
+}

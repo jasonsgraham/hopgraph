@@ -1,0 +1,20 @@
+{
+  "corpus_version": 1,
+  "description": "Line 2 is a truncated JSON object.",
+  "covers": ["container.jsonl", "error.parse_error"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {
+        "path": "events.jsonl",
+        "role": "edges",
+        "format": "jsonl",
+        "source": "actor.login",
+        "target": "repo.name",
+        "type": "EVENT"
+      }
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "parse_error", "input": "events", "file": "events.jsonl", "line": 2}
+}

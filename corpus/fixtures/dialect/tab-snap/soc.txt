@@ -1,0 +1,7 @@
+# Directed graph (each unordered pair of nodes is saved once)
+# Nodes: 3 Edges: 4
+# FromNodeId	ToNodeId
+1	2
+1	3
+2	3
+3	1

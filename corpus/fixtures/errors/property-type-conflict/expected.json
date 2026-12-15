@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "Two node inputs define `since` as an integer and as a date, which don't widen into one type.",
+  "covers": ["error.property_type_conflict"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "a.csv", "role": "nodes", "id": "id"},
+      {"path": "b.csv", "role": "nodes", "id": "id"},
+      {"path": "links.csv", "role": "edges", "type": "LINK"}
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "property_type_conflict", "input": "b"}
+}

@@ -1,0 +1,18 @@
+{
+  "corpus_version": 1,
+  "description": "Pipe-delimited edge list with `source`/`target` header names.",
+  "covers": ["dialect.pipe"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.psv"}]},
+  "sniff": {
+    "resolved": {"/inputs/0/csv/delimiter": "|", "/inputs/0/source": "source", "/inputs/0/target": "target"},
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"EDGES": {"directed": true, "edges": [[1, 2], [1, 3], [2, 3], [3, 1]]}}
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "corpus_version": 1,
+  "description": "GitHub-style events: endpoints at nested paths in two namespaces, the type from a field, and one timestamp property.",
+  "covers": ["container.jsonl"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {
+        "path": "events.jsonl",
+        "role": "edges",
+        "format": "jsonl",
+        "source": "actor.login",
+        "target": "repo.name",
+        "source_namespace": "User",
+        "target_namespace": "Repo",
+        "type": {"column": "type"},
+        "properties": {"include": ["created_at"]}
+      }
+    ],
+    "namespaces": {"User": {"id_type": "string"}, "Repo": {"id_type": "string"}}
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 4,
+    "edges": 3,
+    "namespaces": {
+      "User": {"id_type": "string", "nodes": ["ada", "grace"]},
+      "Repo": {"id_type": "string", "nodes": ["hopgraph", "kuzu"]}
+    },
+    "labels": {"User": 2, "Repo": 2},
+    "relationship_types": {
+      "WatchEvent": {
+        "directed": true,
+        "source_namespace": "User",
+        "target_namespace": "Repo",
+        "edges": [
+          ["ada", "hopgraph", {"created_at": "2026-03-01T09:30:00Z"}],
+          ["ada", "kuzu", {"created_at": "2026-03-03T11:15:00Z"}]
+        ]
+      },
+      "ForkEvent": {
+        "directed": true,
+        "source_namespace": "User",
+        "target_namespace": "Repo",
+        "edges": [["grace", "hopgraph", {"created_at": "2026-03-02T09:00:00Z"}]]
+      }
+    },
+    "property_types": {"edges": {"WatchEvent": {"created_at": "timestamp_tz"}, "ForkEvent": {"created_at": "timestamp_tz"}}}
+  }
+}

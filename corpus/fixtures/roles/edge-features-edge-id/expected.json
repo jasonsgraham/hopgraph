@@ -1,0 +1,33 @@
+{
+  "corpus_version": 1,
+  "description": "Edge features keyed by a logical edge ID column, in a different row order. The `eid` column stays an edge property.",
+  "covers": ["key.edge_id", "types.bool"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {
+        "path": "transfers.csv",
+        "role": "edges",
+        "source": "src",
+        "target": "dst",
+        "edge_id": "eid",
+        "type": "TRANSFER"
+      },
+      {"path": "flags.csv", "role": "edge_features", "key": {"by": "edge_id", "column": "eid"}}
+    ]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {
+      "TRANSFER": {
+        "directed": true,
+        "edges": [[1, 2, {"eid": "t1", "flagged": false}], [2, 3, {"eid": "t2", "flagged": true}]]
+      }
+    },
+    "property_types": {"edges": {"TRANSFER": {"flagged": "bool"}}}
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "corpus_version": 1,
+  "description": "A source column that doesn't exist; the error suggests `source`.",
+  "covers": ["error.column_not_found"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv", "source": "sorce", "target": "target"}]},
+  "outcome": "error",
+  "error": {"code": "column_not_found", "pointer": "/inputs/0/source", "suggestion": "source"}
+}

@@ -1,0 +1,36 @@
+{
+  "corpus_version": 1,
+  "description": "`NA` is the only value of the integer column `age` that doesn't parse, so the sniffer adds it to the input's null tokens. Null tokens apply to every column, so `NA` in the string column `city` is null too. An empty field is null by default.",
+  "covers": ["dialect.null_tokens", "role.nodes"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "people.csv", "role": "nodes"}, {"path": "knows.csv", "role": "edges"}]
+  },
+  "sniff": {
+    "resolved": {
+      "/inputs/0/csv/null_tokens": ["", "NA"],
+      "/inputs/0/properties/types/age": "integer",
+      "/inputs/0/properties/types/city": "string"
+    },
+    "findings": [{"pointer": "/inputs/0/csv/null_tokens", "confidence": "high"}]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 4,
+    "edges": 3,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 1, "properties": {"age": 34, "city": "Paris"}},
+          {"id": 2, "properties": {"age": null, "city": "Lyon"}},
+          {"id": 3, "properties": {"age": 51, "city": null}},
+          {"id": 4, "properties": {"age": null, "city": "Nice"}}
+        ]
+      }
+    },
+    "labels": {"Node": 4},
+    "relationship_types": {"KNOWS": {"directed": true, "edges": [[1, 2], [2, 3], [3, 4]]}},
+    "property_types": {"nodes": {"default": {"age": "int8", "city": "string"}}}
+  }
+}

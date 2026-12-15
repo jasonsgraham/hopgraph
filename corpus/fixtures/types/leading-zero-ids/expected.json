@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "IDs with leading zeros: the namespace's ID type is `string`, so `007` and `7` would be different nodes.",
+  "covers": ["types.leading_zero_ids"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv"}]},
+  "sniff": {"resolved": {"/namespaces/default/id_type": "string"}, "findings": []},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {"default": {"id_type": "string", "nodes": ["007", "010", "011"]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"EDGES": {"directed": true, "edges": [["007", "010"], ["010", "011"]]}}
+  }
+}

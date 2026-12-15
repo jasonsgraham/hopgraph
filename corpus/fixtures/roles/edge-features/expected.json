@@ -1,0 +1,44 @@
+{
+  "corpus_version": 1,
+  "description": "Edge features two ways on an undirected type: `road-attrs.csv` by row of `roads.csv`, and `ratings.csv` by endpoints in either orientation (`2,1` rates road 1–2). The rating of the unknown road 9–8 is skipped; road 2–3 has none.",
+  "covers": ["role.edge_features", "key.edge_row_of", "key.edge_endpoints"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {
+        "name": "roads",
+        "path": "roads.csv",
+        "role": "edges",
+        "source": "from",
+        "target": "to",
+        "type": "ROAD"
+      },
+      {"path": "road-attrs.csv", "role": "edge_features", "key": {"by": "row_of", "input": "roads"}},
+      {
+        "path": "ratings.csv",
+        "role": "edge_features",
+        "key": {"by": "endpoints", "source": "from", "target": "to", "type": "ROAD"},
+        "on_missing_key": "skip"
+      }
+    ],
+    "relationship_types": {"ROAD": {"directed": false, "duplicates": "dedupe"}}
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 4,
+    "edges": 3,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3, 4]}},
+    "labels": {"Node": 4},
+    "relationship_types": {
+      "ROAD": {
+        "directed": false,
+        "edges": [
+          [1, 2, {"lanes": 2, "length_m": 120.5, "stars": 5}],
+          [2, 3, {"lanes": 1, "length_m": 80.0, "stars": null}],
+          [3, 4, {"lanes": 4, "length_m": 300.25, "stars": 3}]
+        ]
+      }
+    },
+    "property_types": {"edges": {"ROAD": {"lanes": "int8", "length_m": "float64", "stars": "int8"}}}
+  }
+}

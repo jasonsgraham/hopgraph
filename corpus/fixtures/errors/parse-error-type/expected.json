@@ -1,0 +1,19 @@
+{
+  "corpus_version": 1,
+  "description": "A weight that doesn't parse as its authored type.",
+  "covers": ["error.parse_error"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "edges.csv", "role": "edges", "type": "LINK", "properties": {"types": {"weight": "int32"}}}]
+  },
+  "outcome": "error",
+  "error": {
+    "code": "parse_error",
+    "input": "edges",
+    "file": "edges.csv",
+    "line": 3,
+    "column": 3,
+    "text": "x",
+    "expected": "int32"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "corpus_version": 1,
+  "description": "Edge 2→3 names node 3, which the nodes file lacks: `create` adds it, counted as a missing endpoint and an implicit node.",
+  "covers": ["graph.missing_endpoint_create"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "nodes.csv", "role": "nodes", "id": "id"},
+      {"path": "edges.csv", "role": "edges", "type": "LINK", "on_missing_endpoint": "create"}
+    ]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"LINK": {"directed": true, "edges": [[1, 2], [2, 3]]}}
+  },
+  "report": {"missing_endpoints": 1, "implicit_nodes": 1}
+}

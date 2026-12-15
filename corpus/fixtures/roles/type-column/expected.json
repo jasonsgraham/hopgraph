@@ -1,0 +1,14 @@
+{
+  "corpus_version": 1,
+  "description": "One edge file populating two relationship types from its `type` column.",
+  "covers": ["mapping.type_column"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv", "role": "edges", "type": {"column": "type"}}]},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"KNOWS": {"directed": true, "edges": [[1, 2], [3, 1]]}, "LIKES": {"directed": true, "edges": [[2, 3]]}}
+  }
+}

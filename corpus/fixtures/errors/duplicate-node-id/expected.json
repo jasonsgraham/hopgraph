@@ -1,0 +1,14 @@
+{
+  "corpus_version": 1,
+  "description": "Node ID 1 repeats on line 4.",
+  "covers": ["error.duplicate_node_id"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "nodes.csv", "role": "nodes", "id": "id"},
+      {"path": "edges.csv", "role": "edges", "type": "LINK"}
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "duplicate_node_id", "input": "nodes", "file": "nodes.csv", "line": 4, "column": 1, "text": "1"}
+}

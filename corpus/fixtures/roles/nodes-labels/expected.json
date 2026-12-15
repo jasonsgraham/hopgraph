@@ -1,0 +1,48 @@
+{
+  "corpus_version": 1,
+  "description": "Nodes with labels from a `;`-separated column, plus edges. Node 3's empty `roles` gives it no labels; its empty `age` is null.",
+  "covers": ["role.nodes", "mapping.label_list", "types.date"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {
+        "path": "users.csv",
+        "role": "nodes",
+        "id": "id",
+        "label": {"column": "roles", "separator": ";"},
+        "properties": {"types": {"age": "int16"}}
+      },
+      {
+        "path": "follows.csv",
+        "role": "edges",
+        "source": "src",
+        "target": "dst",
+        "type": "FOLLOWS",
+        "on_missing_endpoint": "fail"
+      }
+    ]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 1, "labels": ["admin", "staff"], "properties": {"name": "Ada", "age": 36}},
+          {"id": 2, "labels": ["staff"], "properties": {"name": "Grace", "age": 45}},
+          {"id": 3, "labels": [], "properties": {"name": "Edsger", "age": null}}
+        ]
+      }
+    },
+    "labels": {"admin": 1, "staff": 2},
+    "relationship_types": {
+      "FOLLOWS": {
+        "directed": true,
+        "edges": [[1, 2, {"since": "2020-01-15"}], [2, 3, {"since": "2021-06-30"}], [3, 1, {"since": "2022-11-02"}]]
+      }
+    },
+    "property_types": {"nodes": {"default": {"name": "string", "age": "int16"}}, "edges": {"FOLLOWS": {"since": "date"}}}
+  }
+}

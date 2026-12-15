@@ -1,0 +1,67 @@
+{
+  "corpus_version": 1,
+  "description": "A Kùzu 0.11.3 `EXPORT DATABASE` of two node tables whose IDs collide (Person 1–3, City 1–2), a REL table with a property, and `likes`, a REL table with two FROM/TO pairs that becomes two inputs of one type (written by corpus/generate). CSV export with `header=true`: columns are named `a.id`, `a.name`, `r.since`, and renamed to the schema's names.",
+  "covers": ["kuzu.export_csv"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "export/"}]},
+  "sniff": {
+    "resolved": {
+      "/inputs/0/name": "Person",
+      "/inputs/1/name": "City",
+      "/inputs/2/name": "knows",
+      "/inputs/3/name": "livesIn",
+      "/inputs/4/name": "likes_Person_Person",
+      "/inputs/5/name": "likes_Person_City",
+      "/inputs/5/type": "likes",
+      "/inputs/5/target_namespace": "City",
+      "/inputs/0/id_namespace": "Person",
+      "/namespaces/City/implicit_label": "City",
+      "/inputs/0/csv/header": true,
+      "/inputs/0/id": "a.id",
+      "/inputs/0/properties/rename/a.name": "name",
+      "/inputs/2/properties/rename/r.since": "since"
+    },
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 5,
+    "edges": 6,
+    "namespaces": {
+      "Person": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 1, "labels": ["Person"], "properties": {"name": "Ada"}},
+          {"id": 2, "labels": ["Person"], "properties": {"name": "Grace"}},
+          {"id": 3, "labels": ["Person"], "properties": {"name": "Edsger"}}
+        ]
+      },
+      "City": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 1, "labels": ["City"], "properties": {"name": "London"}},
+          {"id": 2, "labels": ["City"], "properties": {"name": "Zurich"}}
+        ]
+      }
+    },
+    "labels": {"Person": 3, "City": 2},
+    "relationship_types": {
+      "knows": {
+        "directed": true,
+        "source_namespace": "Person",
+        "target_namespace": "Person",
+        "edges": [[1, 2, {"since": 1952}], [2, 3, {"since": 1970}]]
+      },
+      "livesIn": {"directed": true, "source_namespace": "Person", "target_namespace": "City", "edges": [[1, 1], [3, 2]]},
+      "likes": {
+        "directed": true,
+        "source_namespace": "Person",
+        "target_namespace": "Person",
+        "edges": [[1, 3], [2, {"namespace": "City", "id": 2}]]
+      }
+    },
+    "property_types": {
+      "nodes": {"Person": {"name": "string"}, "City": {"name": "string"}},
+      "edges": {"knows": {"since": "int64"}}
+    }
+  }
+}

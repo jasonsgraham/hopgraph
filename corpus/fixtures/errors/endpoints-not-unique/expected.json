@@ -1,0 +1,25 @@
+{
+  "corpus_version": 1,
+  "description": "Edge features keyed by endpoints when the type keeps two parallel 1→2 edges.",
+  "covers": ["error.endpoints_not_unique"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {
+        "name": "roads",
+        "path": "roads.csv",
+        "role": "edges",
+        "source": "from",
+        "target": "to",
+        "type": "ROAD"
+      },
+      {
+        "path": "ratings.csv",
+        "role": "edge_features",
+        "key": {"by": "endpoints", "source": "from", "target": "to"}
+      }
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "endpoints_not_unique", "input": "ratings", "file": "ratings.csv", "line": 2}
+}

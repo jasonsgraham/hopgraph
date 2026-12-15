@@ -1,0 +1,16 @@
+{
+  "corpus_version": 1,
+  "description": "Parallel edges kept as a multigraph, each with its own properties.",
+  "covers": ["graph.duplicates_keep"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv", "type": "PAID"}]},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {
+      "PAID": {"directed": true, "edges": [[1, 2, {"w": 10}], [1, 2, {"w": 20}], [1, 2, {"w": 10}], [2, 3, {"w": 5}]]}
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "corpus_version": 1,
+  "description": "Quoted property values with an embedded newline and with RFC 4180 doubled quotes. The record starting on line 2 ends on line 3. String IDs.",
+  "covers": ["dialect.quoted_newline", "dialect.quote_doubled", "types.string_ids"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "notes.csv"}]},
+  "sniff": {
+    "resolved": {
+      "/inputs/0/csv/quote": "\"",
+      "/inputs/0/csv/escape": null,
+      "/inputs/0/csv/header": true,
+      "/namespaces/default/id_type": "string"
+    },
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {"default": {"id_type": "string", "nodes": ["a", "b", "c"]}},
+    "labels": {"Node": 3},
+    "relationship_types": {
+      "NOTES": {
+        "directed": true,
+        "edges": [
+          ["a", "b", {"note": "line one\nline two"}],
+          ["b", "c", {"note": "she said \"hi\""}],
+          ["c", "a", {"note": "plain"}]
+        ]
+      }
+    }
+  }
+}

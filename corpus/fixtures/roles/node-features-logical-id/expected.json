@@ -1,0 +1,45 @@
+{
+  "corpus_version": 1,
+  "description": "OGB layout: a headerless edge list over dense IDs 0–3, a feature file whose row r is node r (8 unnamed float columns, packed into one feature column), and a label file aligned the same way.",
+  "covers": ["role.node_features", "key.logical_id", "mapping.feature_packing"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "edge.csv", "role": "edges", "type": "CITES"},
+      {
+        "path": "node-feat.csv",
+        "role": "node_features",
+        "key": {"by": "logical_id", "namespace": "default", "first": 0}
+      },
+      {
+        "path": "node-label.csv",
+        "role": "node_features",
+        "key": {"by": "logical_id"},
+        "properties": {"rename": {"column0": "label"}}
+      }
+    ]
+  },
+  "sniff": {
+    "resolved": {"/inputs/1/csv/header": false, "/inputs/1/properties/features/features/type": "float32"},
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 4,
+    "edges": 5,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 0, "properties": {"features": [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75], "label": 3}},
+          {"id": 1, "properties": {"features": [2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75], "label": 1}},
+          {"id": 2, "properties": {"features": [4.0, 4.25, 4.5, 4.75, 5.0, 5.25, 5.5, 5.75], "label": 0}},
+          {"id": 3, "properties": {"features": [6.0, 6.25, 6.5, 6.75, 7.0, 7.25, 7.5, 7.75], "label": 2}}
+        ]
+      }
+    },
+    "labels": {"Node": 4},
+    "relationship_types": {"CITES": {"directed": true, "edges": [[0, 1], [0, 2], [1, 2], [2, 3], [3, 0]]}},
+    "property_types": {"nodes": {"default": {"features": "fixed_size_list<float32, 8>", "label": "int8"}}}
+  }
+}

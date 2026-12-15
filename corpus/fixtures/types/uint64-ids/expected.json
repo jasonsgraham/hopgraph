@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "IDs above the int64 range: the namespace's ID type is `uint64`.",
+  "covers": ["types.uint64_ids"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv"}]},
+  "sniff": {"resolved": {"/namespaces/default/id_type": "uint64"}, "findings": []},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {"default": {"id_type": "uint64", "nodes": [1, 9223372036854775808, 18446744073709551615]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"EDGES": {"directed": true, "edges": [[18446744073709551615, 1], [1, 9223372036854775808]]}}
+  }
+}

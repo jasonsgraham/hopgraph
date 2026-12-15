@@ -1,0 +1,8 @@
+{
+  "corpus_version": 1,
+  "description": "A glob that matches no file.",
+  "covers": ["error.input_not_found"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "missing/*.csv", "role": "edges"}]},
+  "outcome": "error",
+  "error": {"code": "input_not_found", "pointer": "/inputs/0/path"}
+}

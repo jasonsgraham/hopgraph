@@ -1,0 +1,26 @@
+{
+  "corpus_version": 1,
+  "description": "Integers and text in one column: the column is `string`, and the integers keep their text.",
+  "covers": ["types.fallback_string"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "nodes.csv", "role": "nodes", "id": "id"},
+      {"path": "links.csv", "role": "edges", "type": "LINK"}
+    ]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 2,
+    "edges": 1,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [{"id": 1, "properties": {"code": "12"}}, {"id": 2, "properties": {"code": "7b"}}]
+      }
+    },
+    "labels": {"Node": 2},
+    "relationship_types": {"LINK": {"directed": true, "edges": [[1, 2]]}},
+    "property_types": {"nodes": {"default": {"code": "string"}}}
+  }
+}

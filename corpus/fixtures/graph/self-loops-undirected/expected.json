@@ -1,0 +1,19 @@
+{
+  "corpus_version": 1,
+  "description": "Self-loops in an undirected, deduplicated type: the loop on 1 is stored once, and `1 2`/`2 1` is one edge.",
+  "covers": ["graph.self_loops"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "loops.txt", "type": "LOOP"}],
+    "relationship_types": {"LOOP": {"directed": false, "duplicates": "dedupe"}}
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 2,
+    "edges": 2,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2]}},
+    "labels": {"Node": 2},
+    "relationship_types": {"LOOP": {"directed": false, "edges": [[1, 1], [1, 2]]}}
+  },
+  "report": {"self_loops": 1, "duplicates_dropped": 2}
+}

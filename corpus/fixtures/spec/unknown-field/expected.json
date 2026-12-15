@@ -1,0 +1,8 @@
+{
+  "corpus_version": 1,
+  "description": "A misspelled dialect field: unknown fields are errors, with the nearest known name.",
+  "covers": ["error.spec_unknown_field"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv", "csv": {"delimeter": ","}}]},
+  "outcome": "error",
+  "error": {"code": "spec_unknown_field", "pointer": "/inputs/0/csv/delimeter", "suggestion": "delimiter"}
+}

@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Writes the corpus's binary fixtures from the data defined below (corpus/README.md).
+
+    generate [--list]
+
+gzip, zstd, .npy, and .npz fixtures need only the standard library (zstd: Python 3.14+). Parquet
+and Arrow fixtures need pyarrow, and the Kùzu exports need kuzu==0.11.3
+(bench/datasets/requirements.txt). A fixture whose dependency is missing is skipped with a note,
+so run the script under each interpreter that has them. corpus/check decodes the standard-library
+formats and compares them with the data here, so that data is the source of truth for them.
+"""
+
+from __future__ import annotations
+
+__lazy_modules__ = ["argparse", "gzip", "importlib", "shutil", "struct", "tempfile", "zipfile"]
+
+import argparse
+import gzip
+import importlib
+import shutil
+import struct
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+SNAP_TEXT = b"# Directed graph: corpus fixture\n# Nodes: 3 Edges: 4\n# FromNodeId\tToNodeId\n1\t2\n1\t3\n2\t3\n3\t1\n"
+CSV_TEXT = b"src,dst\n1,2\n1,3\n2,3\n3,1\n"
+
+# NumPy arrays: (descr, shape, values in C order). Complex values are (real, imaginary) pairs.
+EDGE_INDEX = [[0, 0, 1, 2, 3], [1, 2, 2, 3, 0]]
+ARRAYS = {
+    "edge_index_2xE": ("<i8", (2, 5), [v for row in EDGE_INDEX for v in row]),
+    "edge_index_Ex2": ("<i4", (5, 2), [v for pair in zip(*EDGE_INDEX) for v in pair]),
+    "node_feat": ("<f4", (4, 3), [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0]),
+    "node_label": ("<i8", (4,), [3, 1, 4, 1]),
+    "node_feat_short": ("<f4", (3, 2), [0.25, 0.5, 0.75, 1.0, 1.25, 1.5]),
+    "node_feat_complex": ("<c8", (4, 2), [(1.0, 0.5), (2.0, 0.0), (0.0, 1.0), (1.5, 1.5)] * 2),
+}
+NPZ_MEMBERS = {"edge_index": "edge_index_2xE", "node_feat": "node_feat", "node_label": "node_label"}
+
+# Binary fixtures: path under fixtures/ -> (kind, argument).
+#   gzip / zstd: the decompressed bytes; gzip_members: one bytes per member;
+#   npy: an ARRAYS name; npz_stored / npz_deflated: member name -> ARRAYS name;
+#   arrow: a function name below (needs pyarrow); kuzu: EXPORT DATABASE options (needs kuzu).
+BINARY = {
+    "compression/gzip/edges.txt.gz": ("gzip", SNAP_TEXT),
+    "compression/zstd/edges.txt.zst": ("zstd", SNAP_TEXT),
+    "compression/gzip-multimember/edges.txt.gz": ("gzip_members", [SNAP_TEXT[:62], SNAP_TEXT[62:]]),
+    "compression/magic-over-extension/edges.csv": ("gzip", CSV_TEXT),
+    "arrays/npy-2xe/edge_index.npy": ("npy", "edge_index_2xE"),
+    "arrays/npy-ex2/edge_index.npy": ("npy", "edge_index_Ex2"),
+    "arrays/npz-stored/data.npz": ("npz_stored", NPZ_MEMBERS),
+    "arrays/npz-compressed/data.npz": ("npz_deflated", NPZ_MEMBERS),
+    "errors/attach-compressed-npz/data.npz": ("npz_deflated", NPZ_MEMBERS),
+    "errors/unsupported-dtype/features.npy": ("npy", "node_feat_complex"),
+    "errors/feature-alignment/features.npy": ("npy", "node_feat_short"),
+    "columnar/parquet/people.parquet": ("arrow", "people_parquet"),
+    "columnar/parquet/knows.parquet": ("arrow", "knows_parquet"),
+    "columnar/arrow/edges.arrow": ("arrow", "edges_arrow"),
+    "errors/namespace-conflict/nodes.parquet": ("arrow", "int_nodes_parquet"),
+    "errors/namespace-conflict/edges.arrow": ("arrow", "edges_arrow"),
+    "errors/unsupported-type/edges.parquet": ("arrow", "map_edges_parquet"),
+    "kuzu/export-csv/export": ("kuzu", 'format="csv"'),
+    "kuzu/export-csv-header/export": ("kuzu", 'format="csv", header=true'),
+    "kuzu/export-parquet/export": ("kuzu", 'format="parquet"'),
+}
+
+NPY_FORMATS = {"<i8": "q", "<i4": "i", "<f4": "f", "<c8": "ff"}
+
+
+def npy_bytes(name: str) -> bytes:
+    """An .npy file, format version 1.0, with the header padded to 64 bytes as NumPy writes it."""
+    descr, shape, values = ARRAYS[name]
+    shape_text = "(" + ", ".join(str(d) for d in shape) + ("," if len(shape) == 1 else "") + ")"
+    header = f"{{'descr': '{descr}', 'fortran_order': False, 'shape': {shape_text}, }}"
+    pad = 64 - (10 + len(header) + 1) % 64
+    header_bytes = (header + " " * pad + "\n").encode("latin-1")
+    fmt = NPY_FORMATS[descr]
+    flat = [x for v in values for x in v] if len(fmt) == 2 else values
+    data = struct.pack("<" + fmt[0] * len(flat), *flat)
+    return b"\x93NUMPY\x01\x00" + struct.pack("<H", len(header_bytes)) + header_bytes + data
+
+
+def npz_bytes(members: dict[str, str], compression: int, path: Path) -> None:
+    with zipfile.ZipFile(path, "w") as z:
+        for member, array in members.items():
+            info = zipfile.ZipInfo(f"{member}.npy", date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = compression
+            z.writestr(info, npy_bytes(array))
+
+
+def zstd_compress(data: bytes) -> bytes | None:
+    try:
+        zstd = importlib.import_module("compression.zstd")
+    except ImportError:
+        return None
+    return zstd.compress(data)
+
+
+def people_parquet(pa, pq, path: Path) -> None:
+    t = pa.table({
+        "person_id": pa.array([0, 1, 2], pa.int64()),
+        "name": pa.array(["Ada", "Grace", "Edsger"]),
+        "embedding": pa.array([[0.5, 1.0], [1.5, 2.0], [2.5, 3.0]], pa.list_(pa.float32(), 2)),
+    })
+    pq.write_table(t, path)
+
+
+def knows_parquet(pa, pq, path: Path) -> None:
+    t = pa.table({
+        "p1": pa.array([0, 1, 2], pa.int64()),
+        "p2": pa.array([1, 2, 0], pa.int64()),
+        "since": pa.array([1952, 1970, 1959], pa.int32()),
+    })
+    pq.write_table(t, path)
+
+
+def int_nodes_parquet(pa, pq, path: Path) -> None:
+    pq.write_table(pa.table({"id": pa.array([1, 2, 3], pa.int64())}), path)
+
+
+def edges_arrow(pa, pq, path: Path) -> None:
+    t = pa.table({
+        "src": pa.array(["ada", "grace", "edsger"]),
+        "dst": pa.array(["grace", "edsger", "ada"]),
+        "weight": pa.array([0.5, 1.5, 2.5], pa.float64()),
+    })
+    with pa.OSFile(str(path), "wb") as sink, pa.ipc.new_file(sink, t.schema) as writer:
+        writer.write_table(t)
+
+
+def map_edges_parquet(pa, pq, path: Path) -> None:
+    t = pa.table({
+        "src": pa.array([1, 2], pa.int64()),
+        "dst": pa.array([2, 3], pa.int64()),
+        "attrs": pa.array([[("a", 1)], [("b", 2)]], pa.map_(pa.string(), pa.int64())),
+    })
+    pq.write_table(t, path)
+
+
+KUZU_SCRIPT = [
+    "CREATE NODE TABLE Person(id INT64, name STRING, PRIMARY KEY(id))",
+    "CREATE NODE TABLE City(id INT64, name STRING, PRIMARY KEY(id))",
+    "CREATE REL TABLE knows(FROM Person TO Person, since INT64)",
+    "CREATE REL TABLE livesIn(FROM Person TO City)",
+    "CREATE REL TABLE likes(FROM Person TO Person, FROM Person TO City)",
+    "CREATE (:Person {id: 1, name: 'Ada'}), (:Person {id: 2, name: 'Grace'}), (:Person {id: 3, name: 'Edsger'})",
+    "CREATE (:City {id: 1, name: 'London'}), (:City {id: 2, name: 'Zurich'})",
+    "MATCH (a:Person {id: 1}), (b:Person {id: 2}) CREATE (a)-[:knows {since: 1952}]->(b)",
+    "MATCH (a:Person {id: 2}), (b:Person {id: 3}) CREATE (a)-[:knows {since: 1970}]->(b)",
+    "MATCH (a:Person {id: 1}), (c:City {id: 1}) CREATE (a)-[:livesIn]->(c)",
+    "MATCH (a:Person {id: 3}), (c:City {id: 2}) CREATE (a)-[:livesIn]->(c)",
+    "MATCH (a:Person {id: 1}), (b:Person {id: 3}) CREATE (a)-[:likes]->(b)",
+    "MATCH (a:Person {id: 2}), (c:City {id: 2}) CREATE (a)-[:likes]->(c)",
+]
+
+
+def kuzu_export(options: str, out: Path) -> None:
+    kuzu = importlib.import_module("kuzu")
+    with tempfile.TemporaryDirectory() as tmp:
+        db = kuzu.Database(str(Path(tmp) / "db"))
+        conn = kuzu.Connection(db)
+        for statement in KUZU_SCRIPT:
+            conn.execute(statement)
+        if out.exists():
+            shutil.rmtree(out)
+        conn.execute(f"EXPORT DATABASE '{out}' ({options})")
+
+
+def write(rel: str, kind: str, arg) -> str | None:
+    """Writes one fixture; returns why it was skipped, or None."""
+    path = FIXTURES / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "gzip":
+        path.write_bytes(gzip.compress(arg, compresslevel=9, mtime=0))
+    elif kind == "gzip_members":
+        path.write_bytes(b"".join(gzip.compress(m, compresslevel=9, mtime=0) for m in arg))
+    elif kind == "zstd":
+        data = zstd_compress(arg)
+        if data is None:
+            return "compression.zstd needs Python 3.14+"
+        path.write_bytes(data)
+    elif kind == "npy":
+        path.write_bytes(npy_bytes(arg))
+    elif kind in ("npz_stored", "npz_deflated"):
+        npz_bytes(arg, zipfile.ZIP_STORED if kind == "npz_stored" else zipfile.ZIP_DEFLATED, path)
+    elif kind == "arrow":
+        try:
+            pa = importlib.import_module("pyarrow")
+            importlib.import_module("pyarrow.ipc")
+            pq = importlib.import_module("pyarrow.parquet")
+        except ImportError:
+            return "needs pyarrow"
+        globals()[arg](pa, pq, path)
+    elif kind == "kuzu":
+        try:
+            importlib.import_module("kuzu")
+        except ImportError:
+            return "needs kuzu==0.11.3"
+        kuzu_export(arg, path)
+    else:
+        raise ValueError(kind)
+    return None
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--list", action="store_true", help="list the binary fixtures and exit")
+    a = p.parse_args()
+    for rel, (kind, arg) in BINARY.items():
+        if a.list:
+            print(f"{rel:48} {kind}")
+            continue
+        skipped = write(rel, kind, arg)
+        print(f"{'skipped' if skipped else 'wrote':8} {rel}" + (f" ({skipped})" if skipped else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

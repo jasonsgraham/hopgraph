@@ -1,0 +1,14 @@
+{
+  "corpus_version": 1,
+  "description": "A positional feature array with 3 rows for 4 nodes.",
+  "covers": ["error.feature_alignment"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "edges.csv", "role": "edges", "type": "LINK"},
+      {"path": "features.npy", "role": "node_features", "key": {"by": "logical_id"}}
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "feature_alignment", "input": "features"}
+}

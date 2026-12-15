@@ -1,0 +1,21 @@
+{
+  "corpus_version": 1,
+  "description": "`on_error: skip` with an int64 namespace: line 3's `x` doesn't parse, so the row goes to the rejects file and the rest ingests.",
+  "covers": ["graph.on_error_skip"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "edges.csv", "role": "edges", "type": "LINK"}],
+    "namespaces": {"default": {"id_type": "int64"}},
+    "options": {"on_error": "skip"}
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"LINK": {"directed": true, "edges": [[1, 2], [2, 3], [3, 1]]}}
+  },
+  "report": {"rows_rejected": 1},
+  "rejects": [{"input": "edges", "file": "edges.csv", "line": 3, "reason": "parse_error"}]
+}

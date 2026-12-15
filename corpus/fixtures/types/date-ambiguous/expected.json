@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "Slash dates whose days are all 12 or less read as both MM/DD and DD/MM: a low-confidence guess, so ingest fails under `sniff_strict`.",
+  "covers": ["types.date_ambiguous"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "nodes.csv", "role": "nodes", "id": "id"},
+      {"path": "links.csv", "role": "edges", "type": "LINK"}
+    ]
+  },
+  "sniff": {"findings": [{"pointer": "/inputs/0/properties/types/when", "confidence": "low"}]},
+  "outcome": "error",
+  "error": {"code": "ingest_ambiguous", "pointer": "/inputs/0/properties/types/when"}
+}

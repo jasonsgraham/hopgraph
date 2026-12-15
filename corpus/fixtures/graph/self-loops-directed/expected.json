@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "Self-loops in a directed type with `duplicates: keep`: the repeated loop on 1 is two edges.",
+  "covers": ["graph.self_loops"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "loops.txt", "type": "LOOP"}]},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 2,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2]}},
+    "labels": {"Node": 2},
+    "relationship_types": {"LOOP": {"directed": true, "edges": [[1, 1], [1, 1], [1, 2], [2, 2]]}}
+  },
+  "report": {"self_loops": 3}
+}

@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "The same file as dialect/header-ambiguous with `header: false` authored: the guess is no longer needed, and the first row is an edge.",
+  "covers": ["sniff.override"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "people.csv", "role": "edges", "csv": {"header": false}}]},
+  "sniff": {"findings": []},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {"default": {"id_type": "string", "nodes": ["alice", "bob", "carol"]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"PEOPLE": {"directed": true, "edges": [["alice", "bob"], ["bob", "carol"], ["carol", "alice"]]}}
+  }
+}
