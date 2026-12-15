@@ -1,0 +1,6 @@
+%%MatrixMarket-like banner
+% 3 nodes, 4 edges
+1 2
+1 3
+2 3
+3 1

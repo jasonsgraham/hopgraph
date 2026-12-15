@@ -1,0 +1,28 @@
+{
+  "corpus_version": 1,
+  "description": "A headerless file with two integer columns and a numeric third: an edge list whose third column is `weight`.",
+  "covers": ["mapping.weight_column", "types.widen_float"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "weighted.txt"}]},
+  "sniff": {
+    "resolved": {
+      "/inputs/0/role": "edges",
+      "/inputs/0/properties/rename": {"column2": "weight"},
+      "/inputs/0/properties/types/weight": "float64"
+    },
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {
+      "WEIGHTED": {
+        "directed": true,
+        "edges": [[1, 2, {"weight": 0.5}], [1, 3, {"weight": 2.0}], [2, 3, {"weight": 2.0}], [3, 1, {"weight": 0.25}]]
+      }
+    },
+    "property_types": {"edges": {"WEIGHTED": {"weight": "float64"}}}
+  }
+}

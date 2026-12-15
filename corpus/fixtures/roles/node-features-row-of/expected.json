@@ -1,0 +1,30 @@
+{
+  "corpus_version": 1,
+  "description": "Node features aligned by row with a nodes input: row r of `extra.csv` belongs to the node of row r of `nodes.csv`.",
+  "covers": ["key.row_of_nodes"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "nodes.csv", "role": "nodes", "id": "id"},
+      {"path": "extra.csv", "role": "node_features", "key": {"by": "row_of", "input": "nodes"}},
+      {"path": "edges.csv", "role": "edges", "type": "LINK"}
+    ]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 10, "properties": {"name": "a", "rank": 3}},
+          {"id": 20, "properties": {"name": "b", "rank": 1}},
+          {"id": 30, "properties": {"name": "c", "rank": 2}}
+        ]
+      }
+    },
+    "labels": {"Node": 3},
+    "relationship_types": {"LINK": {"directed": true, "edges": [[10, 20], [20, 30]]}}
+  }
+}

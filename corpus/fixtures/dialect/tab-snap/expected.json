@@ -1,0 +1,27 @@
+{
+  "corpus_version": 1,
+  "description": "SNAP-style edge list: `#` comment lines (one with a tab), then headerless tab-separated integer pairs. The type is derived from the input name `soc`.",
+  "covers": ["dialect.tab", "dialect.comment_hash", "dialect.header_missing"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "soc.txt"}]},
+  "sniff": {
+    "resolved": {
+      "/inputs/0/name": "soc",
+      "/inputs/0/role": "edges",
+      "/inputs/0/csv/delimiter": "\t",
+      "/inputs/0/csv/comment": ["#"],
+      "/inputs/0/csv/header": false,
+      "/inputs/0/source": 0,
+      "/inputs/0/target": 1,
+      "/inputs/0/type": "SOC"
+    },
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"SOC": {"directed": true, "edges": [[1, 2], [1, 3], [2, 3], [3, 1]]}}
+  }
+}

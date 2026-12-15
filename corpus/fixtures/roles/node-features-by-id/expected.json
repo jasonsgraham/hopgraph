@@ -1,0 +1,31 @@
+{
+  "corpus_version": 1,
+  "description": "Node features keyed by string ID, for some of the nodes: `grace` has no score.",
+  "covers": ["key.node_id"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "users.csv", "role": "nodes", "id": "id"},
+      {"path": "scores.csv", "role": "node_features", "key": {"by": "id", "column": "id"}},
+      {"path": "knows.csv", "role": "edges", "type": "KNOWS"}
+    ]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {
+      "default": {
+        "id_type": "string",
+        "nodes": [
+          {"id": "ada", "properties": {"name": "Ada L", "score": 0.5}},
+          {"id": "grace", "properties": {"name": "Grace H", "score": null}},
+          {"id": "edsger", "properties": {"name": "Edsger D", "score": 1.5}}
+        ]
+      }
+    },
+    "labels": {"Node": 3},
+    "relationship_types": {"KNOWS": {"directed": true, "edges": [["ada", "grace"], ["grace", "edsger"]]}},
+    "property_types": {"nodes": {"default": {"score": "float64"}}}
+  }
+}

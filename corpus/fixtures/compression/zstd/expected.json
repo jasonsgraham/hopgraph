@@ -1,0 +1,25 @@
+{
+  "corpus_version": 1,
+  "description": "A zstd-compressed SNAP-style edge list (written by corpus/generate).",
+  "covers": ["compression.zstd"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.txt.zst"}]},
+  "sniff": {
+    "resolved": {
+      "/inputs/0/compression": "zstd",
+      "/inputs/0/csv/delimiter": "\t",
+      "/inputs/0/csv/comment": ["#"],
+      "/inputs/0/csv/header": false,
+      "/inputs/0/name": "edges",
+      "/inputs/0/type": "EDGES"
+    },
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"EDGES": {"directed": true, "edges": [[1, 2], [1, 3], [2, 3], [3, 1]]}}
+  }
+}

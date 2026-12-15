@@ -1,0 +1,9 @@
+{
+  "corpus_version": 1,
+  "description": "Every column is a string, so whether the first row is a header is a low-confidence guess. With `sniff_strict` at its default, ingest fails and quotes the finding.",
+  "covers": ["dialect.header_ambiguous", "error.ingest_ambiguous"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "people.csv", "role": "edges"}]},
+  "sniff": {"findings": [{"pointer": "/inputs/0/csv/header", "confidence": "low"}]},
+  "outcome": "error",
+  "error": {"code": "ingest_ambiguous", "pointer": "/inputs/0/csv/header"}
+}

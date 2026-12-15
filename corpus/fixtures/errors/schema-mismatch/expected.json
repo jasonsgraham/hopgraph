@@ -1,0 +1,8 @@
+{
+  "corpus_version": 1,
+  "description": "Two parts of one input whose headers differ in the second column.",
+  "covers": ["error.schema_mismatch"],
+  "spec": {"spec_version": 1, "inputs": [{"name": "edges", "path": "parts/*.csv", "role": "edges"}]},
+  "outcome": "error",
+  "error": {"code": "schema_mismatch", "input": "edges", "file": "parts/b.csv", "column": 2}
+}

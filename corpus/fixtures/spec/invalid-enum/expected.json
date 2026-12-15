@@ -1,0 +1,8 @@
+{
+  "corpus_version": 1,
+  "description": "A role that isn't one of the six.",
+  "covers": ["error.spec_invalid"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv", "role": "edge"}]},
+  "outcome": "error",
+  "error": {"code": "spec_invalid", "pointer": "/inputs/0/role"}
+}

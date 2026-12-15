@@ -1,0 +1,14 @@
+{
+  "corpus_version": 1,
+  "description": "The same input with `fail`: the error points at the target field of line 3.",
+  "covers": ["error.missing_endpoint"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "nodes.csv", "role": "nodes", "id": "id"},
+      {"path": "edges.csv", "role": "edges", "type": "LINK", "on_missing_endpoint": "fail"}
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "missing_endpoint", "input": "edges", "file": "edges.csv", "line": 3, "column": 2, "text": "3"}
+}

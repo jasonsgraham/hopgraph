@@ -1,0 +1,19 @@
+{
+  "corpus_version": 1,
+  "description": "The same pairs in an undirected type with `duplicates: keep`: every row is an edge, so 1–2 and 2–3 are parallel edges.",
+  "covers": ["graph.reciprocal_keep"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "pairs.txt", "type": "FRIEND"}],
+    "relationship_types": {"FRIEND": {"directed": false}}
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 5,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"FRIEND": {"directed": false, "edges": [[1, 2], [2, 1], [2, 3], [3, 2], [1, 3]]}}
+  },
+  "report": {"duplicates_dropped": 0}
+}

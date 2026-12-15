@@ -1,0 +1,21 @@
+{
+  "corpus_version": 1,
+  "description": "Edge features keyed by `edge_id` when two edges share the ID `t1`.",
+  "covers": ["error.edge_id_not_unique"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {
+        "path": "transfers.csv",
+        "role": "edges",
+        "source": "src",
+        "target": "dst",
+        "edge_id": "eid",
+        "type": "TRANSFER"
+      },
+      {"path": "flags.csv", "role": "edge_features", "key": {"by": "edge_id", "column": "eid"}}
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "edge_id_not_unique", "input": "flags"}
+}

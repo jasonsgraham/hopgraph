@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "A keyed feature row for node 3, which doesn't exist, under the default `on_missing_key: fail`.",
+  "covers": ["error.missing_key"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "users.csv", "role": "nodes", "id": "id"},
+      {"path": "scores.csv", "role": "node_features", "key": {"by": "id", "column": "id"}},
+      {"path": "edges.csv", "role": "edges", "type": "LINK"}
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "missing_key", "input": "scores", "file": "scores.csv", "line": 3, "column": 1, "text": "3"}
+}

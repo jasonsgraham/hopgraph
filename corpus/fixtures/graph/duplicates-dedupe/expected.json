@@ -1,0 +1,19 @@
+{
+  "corpus_version": 1,
+  "description": "Parallel edges deduplicated: the first row per pair wins, with its properties.",
+  "covers": ["graph.duplicates_dedupe"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "edges.csv", "type": "PAID"}],
+    "relationship_types": {"PAID": {"duplicates": "dedupe"}}
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"PAID": {"directed": true, "edges": [[1, 2, {"w": 10}], [2, 3, {"w": 5}]]}}
+  },
+  "report": {"duplicates_dropped": 2}
+}

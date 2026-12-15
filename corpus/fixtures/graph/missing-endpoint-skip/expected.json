@@ -1,0 +1,21 @@
+{
+  "corpus_version": 1,
+  "description": "The same input with `skip`: edge 2→3 is dropped and counted.",
+  "covers": ["graph.missing_endpoint_skip"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "nodes.csv", "role": "nodes", "id": "id"},
+      {"path": "edges.csv", "role": "edges", "type": "LINK", "on_missing_endpoint": "skip"}
+    ]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 2,
+    "edges": 1,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2]}},
+    "labels": {"Node": 2},
+    "relationship_types": {"LINK": {"directed": true, "edges": [[1, 2]]}}
+  },
+  "report": {"missing_endpoints": 1, "implicit_nodes": 0}
+}

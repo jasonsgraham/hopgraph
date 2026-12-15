@@ -1,0 +1,29 @@
+{
+  "corpus_version": 1,
+  "description": "Semicolon-delimited edge list with a `from`/`to` header and an integer weight, stored at the narrowest width.",
+  "covers": ["dialect.semicolon", "types.integer_width"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv"}]},
+  "sniff": {
+    "resolved": {
+      "/inputs/0/csv/delimiter": ";",
+      "/inputs/0/source": "from",
+      "/inputs/0/target": "to",
+      "/inputs/0/properties/types/weight": "integer"
+    },
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {
+      "EDGES": {
+        "directed": true,
+        "edges": [[1, 2, {"weight": 7}], [1, 3, {"weight": 5}], [2, 3, {"weight": 1}], [3, 1, {"weight": 2}]]
+      }
+    },
+    "property_types": {"edges": {"EDGES": {"weight": "int8"}}}
+  }
+}

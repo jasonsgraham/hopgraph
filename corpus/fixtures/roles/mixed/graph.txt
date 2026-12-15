@@ -1,0 +1,5 @@
+v 1 Person Ada
+v 2 Person Grace
+v 3 Robot Marvin
+e 1 2 KNOWS 1952
+e 3 1 SERVES 1980

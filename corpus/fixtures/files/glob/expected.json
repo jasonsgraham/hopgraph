@@ -1,0 +1,14 @@
+{
+  "corpus_version": 1,
+  "description": "A glob over three same-schema parts. Expansion is sorted by path bytes (`edges-1`, `edges-10`, `edges-2`); the graph doesn't depend on the order.",
+  "covers": ["files.glob"],
+  "spec": {"spec_version": 1, "inputs": [{"name": "edges", "path": "parts/edges-*.csv", "type": "LINK"}]},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"LINK": {"directed": true, "edges": [[1, 2], [1, 3], [2, 3], [3, 1]]}}
+  }
+}

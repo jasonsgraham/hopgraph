@@ -1,0 +1,43 @@
+{
+  "corpus_version": 1,
+  "description": "Node (`v`) and edge (`e`) records in one whitespace-delimited file, with labels and types from columns.",
+  "covers": ["role.mixed"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {
+        "path": "graph.txt",
+        "role": "mixed",
+        "csv": {"delimiter": "whitespace", "header": false},
+        "discriminator": {"column": 0, "node_value": "v", "edge_value": "e"},
+        "node_records": {"id": 1, "label": {"column": 2}, "properties": {"include": [3], "rename": {"column3": "name"}}},
+        "edge_records": {
+          "source": 1,
+          "target": 2,
+          "type": {"column": 3},
+          "properties": {"include": [4], "rename": {"column4": "since"}}
+        }
+      }
+    ]
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 1, "labels": ["Person"], "properties": {"name": "Ada"}},
+          {"id": 2, "labels": ["Person"], "properties": {"name": "Grace"}},
+          {"id": 3, "labels": ["Robot"], "properties": {"name": "Marvin"}}
+        ]
+      }
+    },
+    "labels": {"Person": 2, "Robot": 1},
+    "relationship_types": {
+      "KNOWS": {"directed": true, "edges": [[1, 2, {"since": 1952}]]},
+      "SERVES": {"directed": true, "edges": [[3, 1, {"since": 1980}]]}
+    }
+  }
+}

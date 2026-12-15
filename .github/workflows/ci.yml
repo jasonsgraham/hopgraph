@@ -250,6 +250,19 @@ jobs:
       - name: Against naive references (spikes/<spike>/README.md)
         run: cargo test --release --locked
 
+  corpus:
+    name: messy-input corpus
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"  # compression.zstd, to check the zstd fixture
+      - run: python -m pip install --require-hashes -r corpus/requirements.txt
+      - name: Every fixture against its expected outcome's schema, the ingest spec schema, and coverage.json
+        run: python corpus/check
+
   web:
     name: web bundle
     runs-on: ubuntu-24.04

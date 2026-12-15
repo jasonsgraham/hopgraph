@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "Single-quoted fields holding the delimiter.",
+  "covers": ["dialect.quote_single"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv"}]},
+  "sniff": {"resolved": {"/inputs/0/csv/quote": "'"}, "findings": []},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"EDGES": {"directed": true, "edges": [[1, 2, {"name": "Smith, J"}], [2, 3, {"name": "Doe, A"}]]}}
+  }
+}

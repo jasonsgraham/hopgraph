@@ -1,0 +1,23 @@
+{
+  "corpus_version": 1,
+  "description": "A 2×5 int64 `edge_index` array (PyG layout) in a `.npy` file: sniffed as edges from its shape.",
+  "covers": ["container.npy", "array.edge_index_2xe"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edge_index.npy", "type": "CITES"}]},
+  "sniff": {
+    "resolved": {
+      "/inputs/0/role": "edges",
+      "/inputs/0/format": "npy",
+      "/inputs/0/array/layout": "2xE",
+      "/inputs/0/mode": "attach"
+    },
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 4,
+    "edges": 5,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [0, 1, 2, 3]}},
+    "labels": {"Node": 4},
+    "relationship_types": {"CITES": {"directed": true, "edges": [[0, 1], [0, 2], [1, 2], [2, 3], [3, 0]]}}
+  }
+}

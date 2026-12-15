@@ -1,0 +1,8 @@
+{
+  "corpus_version": 1,
+  "description": "Only a nodes file, without `allow_node_only`.",
+  "covers": ["error.no_edges"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "people.csv", "role": "nodes"}]},
+  "outcome": "error",
+  "error": {"code": "no_edges"}
+}

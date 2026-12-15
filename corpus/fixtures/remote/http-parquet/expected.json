@@ -1,0 +1,50 @@
+{
+  "corpus_version": 1,
+  "description": "columnar/parquet's files over HTTP, read with range requests (footer first) and imported. Expects the graph of columnar/parquet.",
+  "covers": ["remote.range_requests"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {
+        "path": "{http}/columnar/parquet/people.parquet",
+        "role": "nodes",
+        "id": "person_id",
+        "label": "Person"
+      },
+      {
+        "path": "{http}/columnar/parquet/knows.parquet",
+        "role": "edges",
+        "source": "p1",
+        "target": "p2",
+        "type": "KNOWS"
+      }
+    ]
+  },
+  "sniff": {
+    "resolved": {"/inputs/0/format": "parquet", "/inputs/0/mode": "import", "/inputs/1/mode": "import"},
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 0, "labels": ["Person"], "properties": {"name": "Ada", "embedding": [0.5, 1.0]}},
+          {"id": 1, "labels": ["Person"], "properties": {"name": "Grace", "embedding": [1.5, 2.0]}},
+          {"id": 2, "labels": ["Person"], "properties": {"name": "Edsger", "embedding": [2.5, 3.0]}}
+        ]
+      }
+    },
+    "labels": {"Person": 3},
+    "relationship_types": {
+      "KNOWS": {"directed": true, "edges": [[0, 1, {"since": 1952}], [1, 2, {"since": 1970}], [2, 0, {"since": 1959}]]}
+    },
+    "property_types": {
+      "nodes": {"default": {"name": "string", "embedding": "fixed_size_list<float32, 2>"}},
+      "edges": {"KNOWS": {"since": "int32"}}
+    }
+  }
+}

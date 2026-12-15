@@ -1,0 +1,2 @@
+# Corpus fixtures: line endings and BOMs are test data (corpus/README.md).
+corpus/fixtures/** -text

@@ -1,0 +1,17 @@
+{
+  "corpus_version": 1,
+  "description": "Quotes escaped with a backslash inside a quoted field: the sniffer picks `escape: \\`.",
+  "covers": ["dialect.quote_backslash"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "notes.csv"}]},
+  "sniff": {"resolved": {"/inputs/0/csv/quote": "\"", "/inputs/0/csv/escape": "\\"}, "findings": []},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 2,
+    "namespaces": {"default": {"id_type": "string", "nodes": ["a", "b", "c"]}},
+    "labels": {"Node": 3},
+    "relationship_types": {
+      "NOTES": {"directed": true, "edges": [["a", "b", {"note": "she said \"hi\""}], ["b", "c", {"note": "plain"}]]}
+    }
+  }
+}

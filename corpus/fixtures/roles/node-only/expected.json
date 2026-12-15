@@ -1,0 +1,23 @@
+{
+  "corpus_version": 1,
+  "description": "Only a nodes file, with `allow_node_only`: a graph without edges.",
+  "covers": ["role.node_only"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "people.csv", "role": "nodes"}],
+    "options": {"allow_node_only": true}
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 2,
+    "edges": 0,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [{"id": 1, "properties": {"name": "Ada"}}, {"id": 2, "properties": {"name": "Grace"}}]
+      }
+    },
+    "labels": {"Node": 2},
+    "relationship_types": {}
+  }
+}

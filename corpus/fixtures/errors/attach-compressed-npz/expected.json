@@ -1,0 +1,30 @@
+{
+  "corpus_version": 1,
+  "description": "`mode: attach` on a compressed `.npz` member, which has no random access.",
+  "covers": ["error.attach_not_possible"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "data.npz", "role": "edges", "array": {"member": "edge_index"}, "type": "CITES"},
+      {
+        "name": "features",
+        "path": "data.npz",
+        "role": "node_features",
+        "array": {"member": "node_feat"},
+        "property": "x",
+        "key": {"by": "logical_id"},
+        "mode": "attach"
+      },
+      {
+        "name": "labels",
+        "path": "data.npz",
+        "role": "node_features",
+        "array": {"member": "node_label"},
+        "property": "label",
+        "key": {"by": "logical_id"}
+      }
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "attach_not_possible", "pointer": "/inputs/1/mode"}
+}

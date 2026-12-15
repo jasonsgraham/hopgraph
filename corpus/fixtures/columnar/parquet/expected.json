@@ -1,0 +1,39 @@
+{
+  "corpus_version": 1,
+  "description": "Parquet nodes (with a fixed-size-list embedding) and edges, attached. Types come from the Parquet schema.",
+  "covers": ["container.parquet"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "people.parquet", "role": "nodes", "id": "person_id", "label": "Person"},
+      {"path": "knows.parquet", "role": "edges", "source": "p1", "target": "p2", "type": "KNOWS"}
+    ]
+  },
+  "sniff": {
+    "resolved": {"/inputs/0/format": "parquet", "/inputs/0/mode": "attach", "/inputs/1/mode": "attach"},
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 0, "labels": ["Person"], "properties": {"name": "Ada", "embedding": [0.5, 1.0]}},
+          {"id": 1, "labels": ["Person"], "properties": {"name": "Grace", "embedding": [1.5, 2.0]}},
+          {"id": 2, "labels": ["Person"], "properties": {"name": "Edsger", "embedding": [2.5, 3.0]}}
+        ]
+      }
+    },
+    "labels": {"Person": 3},
+    "relationship_types": {
+      "KNOWS": {"directed": true, "edges": [[0, 1, {"since": 1952}], [1, 2, {"since": 1970}], [2, 0, {"since": 1959}]]}
+    },
+    "property_types": {
+      "nodes": {"default": {"name": "string", "embedding": "fixed_size_list<float32, 2>"}},
+      "edges": {"KNOWS": {"since": "int32"}}
+    }
+  }
+}

@@ -1,0 +1,4 @@
+src,dst,type
+1,2,KNOWS
+2,3,LIKES
+3,1,KNOWS

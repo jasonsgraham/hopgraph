@@ -1,0 +1,14 @@
+{
+  "corpus_version": 1,
+  "description": "A Parquet nodes file with int64 IDs and an Arrow edges file with string endpoints, both in the default namespace. Typed sources fix their ID types, so they can't agree.",
+  "covers": ["error.namespace_conflict"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "nodes.parquet", "role": "nodes", "id": "id"},
+      {"path": "edges.arrow", "role": "edges", "source": "src", "target": "dst", "type": "LINK"}
+    ]
+  },
+  "outcome": "error",
+  "error": {"code": "namespace_conflict", "input": "edges"}
+}

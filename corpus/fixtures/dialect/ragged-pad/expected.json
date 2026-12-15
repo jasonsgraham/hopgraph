@@ -1,0 +1,16 @@
+{
+  "corpus_version": 1,
+  "description": "The same file as dialect/ragged-error with `ragged_rows: pad`: the missing weight is null.",
+  "covers": ["dialect.ragged_pad"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv", "csv": {"ragged_rows": "pad"}}]},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {
+      "EDGES": {"directed": true, "edges": [[1, 2, {"weight": 5}], [1, 3, {"weight": null}], [2, 3, {"weight": 1}]]}
+    }
+  }
+}

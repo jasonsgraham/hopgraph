@@ -1,0 +1,11 @@
+{
+  "corpus_version": 1,
+  "description": "A Parquet column of type map<string, int64>, which no property type holds.",
+  "covers": ["error.unsupported_type"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "edges.parquet", "role": "edges", "source": "src", "target": "dst", "type": "LINK"}]
+  },
+  "outcome": "error",
+  "error": {"code": "unsupported_type", "input": "edges"}
+}

@@ -1,0 +1,14 @@
+{
+  "corpus_version": 1,
+  "description": "A directory of Spark output: two part files plus `_SUCCESS` and a `.crc` file, which a directory input skips.",
+  "covers": ["files.directory"],
+  "spec": {"spec_version": 1, "inputs": [{"name": "edges", "path": "out/", "type": "LINK"}]},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"LINK": {"directed": true, "edges": [[1, 2], [1, 3], [2, 3], [3, 1]]}}
+  }
+}

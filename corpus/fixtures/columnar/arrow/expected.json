@@ -1,0 +1,30 @@
+{
+  "corpus_version": 1,
+  "description": "An Arrow IPC file of edges with string endpoints and a float64 weight, attached.",
+  "covers": ["container.arrow"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "edges.arrow", "source": "src", "target": "dst", "type": "WEIGHTED"}]
+  },
+  "sniff": {
+    "resolved": {"/inputs/0/role": "edges", "/inputs/0/format": "arrow", "/inputs/0/mode": "attach"},
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 3,
+    "namespaces": {"default": {"id_type": "string", "nodes": ["ada", "edsger", "grace"]}},
+    "labels": {"Node": 3},
+    "relationship_types": {
+      "WEIGHTED": {
+        "directed": true,
+        "edges": [
+          ["ada", "grace", {"weight": 0.5}],
+          ["grace", "edsger", {"weight": 1.5}],
+          ["edsger", "ada", {"weight": 2.5}]
+        ]
+      }
+    }
+  }
+}

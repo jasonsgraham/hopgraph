@@ -1,0 +1,15 @@
+{
+  "corpus_version": 1,
+  "description": "Fields separated by runs of mixed spaces and tabs, with leading and trailing whitespace on a line: the `whitespace` delimiter, which ignores both.",
+  "covers": ["dialect.whitespace_runs"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.txt"}]},
+  "sniff": {"resolved": {"/inputs/0/csv/delimiter": "whitespace", "/inputs/0/csv/header": false}, "findings": []},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"EDGES": {"directed": true, "edges": [[1, 2], [1, 3], [2, 3], [3, 1]]}}
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "corpus_version": 1,
+  "description": "The same arrays as deflate-compressed members: imported by streaming decompression.",
+  "covers": ["container.npz_compressed"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [
+      {"path": "data.npz", "role": "edges", "array": {"member": "edge_index"}, "type": "CITES"},
+      {
+        "name": "features",
+        "path": "data.npz",
+        "role": "node_features",
+        "array": {"member": "node_feat"},
+        "property": "x",
+        "key": {"by": "logical_id"}
+      },
+      {
+        "name": "labels",
+        "path": "data.npz",
+        "role": "node_features",
+        "array": {"member": "node_label"},
+        "property": "label",
+        "key": {"by": "logical_id"}
+      }
+    ]
+  },
+  "sniff": {
+    "resolved": {"/inputs/0/mode": "import", "/inputs/1/mode": "import", "/inputs/2/mode": "import"},
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 4,
+    "edges": 5,
+    "namespaces": {
+      "default": {
+        "id_type": "int64",
+        "nodes": [
+          {"id": 0, "properties": {"x": [0.5, 1.0, 1.5], "label": 3}},
+          {"id": 1, "properties": {"x": [2.0, 2.5, 3.0], "label": 1}},
+          {"id": 2, "properties": {"x": [3.5, 4.0, 4.5], "label": 4}},
+          {"id": 3, "properties": {"x": [5.0, 5.5, 6.0], "label": 1}}
+        ]
+      }
+    },
+    "labels": {"Node": 4},
+    "relationship_types": {"CITES": {"directed": true, "edges": [[0, 1], [0, 2], [1, 2], [2, 3], [3, 0]]}},
+    "property_types": {"nodes": {"default": {"x": "fixed_size_list<float32, 3>", "label": "int64"}}}
+  }
+}

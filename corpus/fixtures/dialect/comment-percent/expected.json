@@ -1,0 +1,18 @@
+{
+  "corpus_version": 1,
+  "description": "Matrix Market-style `%` comment lines over space-separated integer pairs. A single space delimiter wins over `whitespace` when both fit every line.",
+  "covers": ["dialect.comment_percent"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.txt"}]},
+  "sniff": {
+    "resolved": {"/inputs/0/csv/comment": ["%"], "/inputs/0/csv/delimiter": " ", "/inputs/0/csv/header": false},
+    "findings": []
+  },
+  "outcome": "graph",
+  "graph": {
+    "nodes": 3,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 3]}},
+    "labels": {"Node": 3},
+    "relationship_types": {"EDGES": {"directed": true, "edges": [[1, 2], [1, 3], [2, 3], [3, 1]]}}
+  }
+}

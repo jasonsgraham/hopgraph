@@ -1,0 +1,8 @@
+{
+  "corpus_version": 1,
+  "description": "`spec_version` 2, newer than this release reads.",
+  "covers": ["error.spec_version_unsupported"],
+  "spec": {"spec_version": 2, "inputs": [{"path": "edges.csv"}]},
+  "outcome": "error",
+  "error": {"code": "spec_version_unsupported", "pointer": "/spec_version"}
+}

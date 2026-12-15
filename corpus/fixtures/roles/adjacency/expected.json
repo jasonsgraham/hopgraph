@@ -1,0 +1,20 @@
+{
+  "corpus_version": 1,
+  "description": "An undirected adjacency list listing each edge from both ends, deduplicated into 4 edges. Node 7's line has no neighbors: it is created and stays isolated.",
+  "covers": ["role.adjacency", "graph.isolated_nodes"],
+  "spec": {
+    "spec_version": 1,
+    "inputs": [{"path": "graph.adj", "type": "LINK"}],
+    "relationship_types": {"LINK": {"directed": false, "duplicates": "dedupe"}}
+  },
+  "sniff": {"resolved": {"/inputs/0/role": "adjacency", "/inputs/0/csv/delimiter": " "}, "findings": []},
+  "outcome": "graph",
+  "graph": {
+    "nodes": 5,
+    "edges": 4,
+    "namespaces": {"default": {"id_type": "int64", "nodes": [1, 2, 5, 7, 9]}},
+    "labels": {"Node": 5},
+    "relationship_types": {"LINK": {"directed": false, "edges": [[1, 2], [1, 5], [1, 9], [5, 9]]}}
+  },
+  "report": {"duplicates_dropped": 4}
+}

@@ -1,0 +1,16 @@
+{
+  "corpus_version": 1,
+  "description": "Line 3 has three fields where the header has two. Extra fields are an error even with `ragged_rows: pad`.",
+  "covers": ["dialect.extra_fields"],
+  "spec": {"spec_version": 1, "inputs": [{"path": "edges.csv", "csv": {"ragged_rows": "pad"}}]},
+  "outcome": "error",
+  "error": {
+    "code": "parse_error",
+    "input": "edges",
+    "file": "edges.csv",
+    "line": 3,
+    "column": 3,
+    "text": "1,3,9",
+    "expected": "2 fields"
+  }
+}
