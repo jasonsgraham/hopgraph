@@ -1,0 +1,43 @@
+{
+  "id": "pop-os",
+  "role": "borrowed Linux machine for M0 studies; not a reference machine",
+  "recorded": "2026-12-14",
+  "hardware_model": "Apple Inc. MacBookPro9,2",
+  "os": {
+    "name": "Pop!_OS 24.04 LTS",
+    "kernel": "6.18.7-76061807-generic"
+  },
+  "cpu": {
+    "model": "Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz",
+    "arch": "x86_64",
+    "physical_cores": 2,
+    "logical_cpus": 4,
+    "hybrid": false,
+    "max_mhz": 3100,
+    "scaling_driver": "intel_cpufreq"
+  },
+  "memory_bytes": 16669163520,
+  "storage": {
+    "data_dir_device": "/dev/sda3",
+    "filesystem": "ext4",
+    "disks": [
+      {
+        "name": "sda",
+        "model": "SPCC Solid State Disk",
+        "rota": false,
+        "tran": "sata",
+        "size": "953.9G"
+      }
+    ]
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "python": {
+      "version": "3.12.3",
+      "implementation": "CPython",
+      "free_threaded_build": false,
+      "gil_enabled": true,
+      "jit_enabled": false
+    }
+  }
+}
