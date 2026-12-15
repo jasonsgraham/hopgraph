@@ -10,8 +10,9 @@
 //!     csr scan    --file FILE [IO] [--chunk-mib 4] [--threads N]
 //!     csr stats   --graph DIR
 //!
-//! IO: [--io mmap|pread|buffered] [--advice normal|random|sequential] (mmap)
-//!     [--cache-mib 1024] [--block-kib 16] [--queue-depth 32] (buffered)
+//! IO: [--io mmap|pread|buffered|uring|uring-direct] [--advice normal|random|sequential] (mmap)
+//!     [--cache-mib 1024] [--block-kib 16] [--queue-depth 32] (buffered; uring: per thread)
+//!     uring (Linux) reads a k-hop frontier or a row batch as one io_uring batch: no --prefetch.
 
 mod build;
 mod cache;
@@ -22,6 +23,7 @@ mod pack;
 mod store;
 #[cfg(test)]
 mod tests;
+mod uring;
 
 use build::{Built, Emit, Relabeled, TextSource};
 use cache::BlockCache;
@@ -207,6 +209,14 @@ fn io_from_args(a: &Args) -> Result<Io> {
     if io != "mmap" && a.get("advice").is_some() {
         return Err("--advice applies to --io mmap".into());
     }
+    if io.starts_with("uring") && a.get("prefetch").is_some() {
+        return Err(
+            format!("--io {io} reads each frontier or batch at once; drop --prefetch").into(),
+        );
+    }
+    if io.starts_with("uring") && !cfg!(target_os = "linux") {
+        return Err(format!("--io {io}: io_uring is Linux-only").into());
+    }
     Ok(match io {
         "mmap" => Io::Mmap(advice),
         "pread" => Io::Pread,
@@ -215,7 +225,16 @@ fn io_from_args(a: &Args) -> Result<Io> {
             a.num("block-kib", 16usize)? << 10,
             a.num("queue-depth", 32usize)?,
         ))),
-        x => return Err(format!("--io {x}: expected mmap, pread, or buffered").into()),
+        "uring" | "uring-direct" => Io::Uring {
+            direct: io == "uring-direct",
+            depth: a.num("queue-depth", 32usize)?,
+        },
+        x => {
+            return Err(format!(
+                "--io {x}: expected mmap, pread, buffered, uring, or uring-direct"
+            )
+            .into());
+        }
     })
 }
 
@@ -249,6 +268,11 @@ fn io_report(io: &Io, before: &Mark) -> Value {
             v["advice"] = json!(format!("{advice:?}").to_lowercase());
         }
         Io::Pread => v["mode"] = json!("pread"),
+        &Io::Uring { direct, depth } => {
+            v["mode"] = json!("uring");
+            v["direct"] = json!(direct);
+            v["queue_depth"] = json!(depth);
+        }
         Io::Buffered(c) => {
             let s = c.stats();
             v["mode"] = json!("buffered");

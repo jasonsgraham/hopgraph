@@ -3,6 +3,7 @@
 
 use crate::kernels::khop;
 use crate::store::Array;
+use crate::uring;
 use rayon::prelude::*;
 use std::io;
 use std::time::Instant;
@@ -15,7 +16,7 @@ pub struct RowsOutput {
 }
 
 /// Gathers `batches` batches of `batch` uniformly random rows of `row_bytes` each, one batch per
-/// task, into a per-task batch buffer.
+/// task, into a per-task batch buffer. Under `Io::Uring` a batch's rows are read as one batch.
 pub fn rows(
     file: &Array<u8>,
     row_bytes: usize,
@@ -34,26 +35,41 @@ pub fn rows(
             || (vec![0u8; batch * row_bytes], Vec::new()),
             |(out, buf), ids| -> io::Result<(f64, u64)> {
                 let t = Instant::now();
-                if prefetch {
-                    let mut ranges: Vec<(u64, u64)> = ids
-                        .iter()
-                        .map(|&r| {
-                            (
-                                r as u64 * row_bytes as u64,
-                                (r as u64 + 1) * row_bytes as u64,
-                            )
-                        })
-                        .collect();
-                    ranges.sort_unstable();
-                    file.prefetch(&ranges)?;
-                }
-                for (i, &r) in ids.iter().enumerate() {
-                    let lo = r as usize * row_bytes;
-                    out[i * row_bytes..(i + 1) * row_bytes].copy_from_slice(file.slice(
-                        lo,
-                        lo + row_bytes,
-                        buf,
-                    ));
+                if file.batched() {
+                    uring::with_batch(|b| -> io::Result<()> {
+                        b.clear();
+                        let rb = row_bytes as u64;
+                        for &r in ids {
+                            b.push(u64::from(r) * rb, (u64::from(r) + 1) * rb);
+                        }
+                        file.read_batch(b)?;
+                        for i in 0..ids.len() {
+                            out[i * row_bytes..(i + 1) * row_bytes].copy_from_slice(b.get(i));
+                        }
+                        Ok(())
+                    })?;
+                } else {
+                    if prefetch {
+                        let mut ranges: Vec<(u64, u64)> = ids
+                            .iter()
+                            .map(|&r| {
+                                (
+                                    r as u64 * row_bytes as u64,
+                                    (r as u64 + 1) * row_bytes as u64,
+                                )
+                            })
+                            .collect();
+                        ranges.sort_unstable();
+                        file.prefetch(&ranges)?;
+                    }
+                    for (i, &r) in ids.iter().enumerate() {
+                        let lo = r as usize * row_bytes;
+                        out[i * row_bytes..(i + 1) * row_bytes].copy_from_slice(file.slice(
+                            lo,
+                            lo + row_bytes,
+                            buf,
+                        ));
+                    }
                 }
                 let sum = word_sum(&out[..ids.len() * row_bytes]);
                 Ok((t.elapsed().as_secs_f64(), sum))

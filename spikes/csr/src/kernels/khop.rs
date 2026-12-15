@@ -33,7 +33,8 @@ pub fn sources(n: u32, count: usize, seed: u64) -> Vec<u32> {
 }
 
 /// Runs the queries in parallel, one query per task. `both` follows in-edges too (directed
-/// graphs); `prefetch` asks for each hop's lists before reading them.
+/// graphs); `prefetch` asks for each hop's lists before reading them. Under `Io::Uring` each
+/// hop's lists are read as one batch instead.
 pub fn run(
     g: &Graph,
     sources: &[u32],
@@ -62,18 +63,24 @@ pub fn run(
                 for h in 1..=hops {
                     let last = h == hops;
                     if prefetch && frontier.len() > 1 {
-                        for p in &parts {
+                        for p in parts.iter().filter(|p| !p.batched()) {
                             p.prefetch(&frontier)?;
                         }
                     }
                     let mut next = Vec::new();
-                    for c in cursors.iter_mut() {
-                        for &v in &frontier {
-                            let l = c.neighbors(v);
+                    for (p, c) in parts.iter().zip(cursors.iter_mut()) {
+                        let mut visit = |l: &[u32]| {
                             entries += l.len() as u64;
                             id_sum = id_sum.wrapping_add(ids(l));
                             if !last {
                                 next.extend_from_slice(l);
+                            }
+                        };
+                        if p.batched() {
+                            p.for_lists(&frontier, visit)?;
+                        } else {
+                            for &v in &frontier {
+                                visit(c.neighbors(v));
                             }
                         }
                     }

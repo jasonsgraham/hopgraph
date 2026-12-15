@@ -21,3 +21,6 @@ serde_json = "1"
 codegen-units = 1
 lto = "thin"
 debug = "line-tables-only"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+io-uring = "0.7.17"
