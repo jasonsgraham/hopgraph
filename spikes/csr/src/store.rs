@@ -10,10 +10,12 @@
 //! `Io::Mmap` maps the files, with an optional `madvise` hint. `Io::Pread` keeps only the offsets
 //! in memory and reads neighbor data with positioned reads into per-thread buffers, through the OS
 //! page cache and with no cache of its own. `Io::Buffered` does the same with reads that bypass the
-//! page cache, through a `BlockCache` (M0-36).
+//! page cache, through a `BlockCache`. `Io::Uring` reads a whole frontier or batch at once through
+//! io_uring (Linux), with or without the page cache (M0-36).
 
-use crate::cache::{BlockCache, DirectFile};
+use crate::cache::{self, BlockCache, DirectFile};
 use crate::pack::{BlockHeader, Decoder};
+use crate::uring::{self, Batch};
 use memmap2::Mmap;
 use std::fs::File;
 use std::io;
@@ -29,6 +31,11 @@ pub enum Io {
     Mmap(Advice),
     Pread,
     Buffered(Arc<BlockCache>),
+    /// Batched reads with up to `depth` in flight per thread; `direct` bypasses the page cache.
+    Uring {
+        direct: bool,
+        depth: usize,
+    },
 }
 
 /// The `madvise` hint for a whole mapping.
@@ -45,11 +52,18 @@ pub enum Encoding {
     Packed,
 }
 
-/// A read-only array of `T`: mapped, or read on demand (through the OS cache or the block cache).
+/// A read-only array of `T`: mapped, or read on demand (through the OS cache or the block cache,
+/// or in batches through io_uring).
 pub enum Array<T> {
     Map(Mmap, std::marker::PhantomData<T>),
     File(File, usize),
     Cached(DirectFile, Arc<BlockCache>, usize),
+    Ring {
+        file: File,
+        direct: bool,
+        depth: usize,
+        n: usize,
+    },
 }
 
 impl<T: Copy> Array<T> {
@@ -76,6 +90,26 @@ impl<T: Copy> Array<T> {
             Io::Buffered(cache) => {
                 Array::Cached(cache.open(path)?, Arc::clone(cache), bytes / size_of::<T>())
             }
+            &Io::Uring { direct, depth } => {
+                let file = if direct {
+                    let (f, ok) = cache::open_uncached(path)?;
+                    if !ok {
+                        return Err(io::Error::new(
+                            io::ErrorKind::Unsupported,
+                            format!("{}: the filesystem refuses O_DIRECT", path.display()),
+                        ));
+                    }
+                    f
+                } else {
+                    file
+                };
+                Array::Ring {
+                    file,
+                    direct,
+                    depth,
+                    n: bytes / size_of::<T>(),
+                }
+            }
             _ => Array::File(file, bytes / size_of::<T>()),
         })
     }
@@ -83,7 +117,7 @@ impl<T: Copy> Array<T> {
     pub fn len(&self) -> usize {
         match self {
             Array::Map(m, _) => m.len() / size_of::<T>(),
-            Array::File(_, n) | Array::Cached(_, _, n) => *n,
+            Array::File(_, n) | Array::Cached(_, _, n) | Array::Ring { n, .. } => *n,
         }
     }
 
@@ -94,7 +128,7 @@ impl<T: Copy> Array<T> {
             Array::Map(m, _) => {
                 Some(unsafe { std::slice::from_raw_parts(m.as_ptr().cast::<T>(), self.len()) })
             }
-            Array::File(..) | Array::Cached(..) => None,
+            Array::File(..) | Array::Cached(..) | Array::Ring { .. } => None,
         }
     }
 
@@ -136,6 +170,12 @@ impl<T: Copy> Array<T> {
             Array::File(f, _) => f.read_exact_at(bytes, off).expect("pread"),
             Array::Cached(f, c, _) if cached => c.read(f, off, bytes).expect("buffered read"),
             Array::Cached(f, _, _) => f.read_at(off, bytes).expect("direct read"),
+            Array::Ring {
+                file,
+                direct: false,
+                ..
+            } => file.read_exact_at(bytes, off).expect("pread"),
+            Array::Ring { file, .. } => cache::read_direct(file, off, bytes).expect("direct read"),
         }
         buf
     }
@@ -166,6 +206,31 @@ impl<T: Copy> Array<T> {
                 Ok(())
             }
             Array::Cached(f, c, _) => c.prefetch(f, ranges),
+            Array::Ring { .. } => Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "uring arrays are read in batches (read_batch), not prefetched",
+            )),
+        }
+    }
+
+    /// Whether this array is read in batches (`Io::Uring`).
+    pub fn batched(&self) -> bool {
+        matches!(self, Array::Ring { .. })
+    }
+
+    /// Reads every byte range requested in `b` (`Io::Uring` only).
+    pub fn read_batch(&self, b: &mut Batch) -> io::Result<()> {
+        match self {
+            Array::Ring {
+                file,
+                direct,
+                depth,
+                ..
+            } => b.read(file, *direct, *depth),
+            _ => Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "batched reads need --io uring or uring-direct",
+            )),
         }
     }
 }
@@ -229,7 +294,7 @@ impl Partition {
         let offsets = match io {
             Io::Mmap(_) => Offsets::Map(Array::open(&path, io)?),
             // The directory goes to memory, read plainly: it must not occupy the block cache.
-            Io::Pread | Io::Buffered(_) => {
+            Io::Pread | Io::Buffered(_) | Io::Uring { .. } => {
                 Offsets::Vec(Array::<u64>::open(&path, &Io::Pread)?.read_all())
             }
         };
@@ -321,6 +386,41 @@ impl Partition {
             }
         }
         f.prefetch(&merged)
+    }
+
+    /// Whether lists are read in batches (`Io::Uring` with the fixed encoding).
+    pub fn batched(&self) -> bool {
+        self.fixed.as_ref().is_some_and(Array::batched)
+    }
+
+    /// Calls `f` with the neighbor lists of `nodes`, in order, reading them in batches of about
+    /// `BATCH_BYTES` (one batch for a small frontier, bounded memory for a hub's).
+    pub fn for_lists(&self, nodes: &[u32], mut f: impl FnMut(&[u32])) -> io::Result<()> {
+        const BATCH_BYTES: u64 = 16 << 20;
+        let fixed = self
+            .fixed
+            .as_ref()
+            .expect("batched reads use the fixed encoding");
+        let o = self.offsets();
+        uring::with_batch(|b| {
+            let mut i = 0;
+            while i < nodes.len() {
+                b.clear();
+                let (mut j, mut bytes) = (i, 0);
+                while j < nodes.len() && (j == i || bytes < BATCH_BYTES) {
+                    let v = nodes[j] as usize;
+                    b.push(o[v] * 4, o[v + 1] * 4);
+                    bytes += (o[v + 1] - o[v]) * 4;
+                    j += 1;
+                }
+                fixed.read_batch(b)?;
+                for k in 0..j - i {
+                    f(b.words(k));
+                }
+                i = j;
+            }
+            Ok(())
+        })
     }
 }
 

@@ -38,26 +38,32 @@ impl DirectFile {
 
     /// Reads `out.len()` bytes at `off` without the block cache, through aligned bounce buffers.
     pub fn read_at(&self, off: u64, out: &mut [u8]) -> io::Result<()> {
-        let mut buf = Aligned::new(1 << 20);
-        let mut done = 0;
-        while done < out.len() {
-            let pos = off + done as u64;
-            let start = pos / ALIGN as u64 * ALIGN as u64;
-            let skip = (pos - start) as usize;
-            let got = read_full(&self.file, start, buf.as_mut())?;
-            if got <= skip {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            let n = (got - skip).min(out.len() - done);
-            out[done..done + n].copy_from_slice(&buf.as_mut()[skip..skip + n]);
-            done += n;
-        }
-        Ok(())
+        read_direct(&self.file, off, out)
     }
 }
 
+/// Reads `out.len()` bytes at `off` from a file opened by `open_uncached`, through an aligned
+/// bounce buffer, so neither `off` nor `out` needs to be aligned.
+pub fn read_direct(file: &File, off: u64, out: &mut [u8]) -> io::Result<()> {
+    let mut buf = Aligned::new(out.len().min(1 << 20) + ALIGN);
+    let mut done = 0;
+    while done < out.len() {
+        let pos = off + done as u64;
+        let start = pos / ALIGN as u64 * ALIGN as u64;
+        let skip = (pos - start) as usize;
+        let got = read_full(file, start, buf.as_mut())?;
+        if got <= skip {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        let n = (got - skip).min(out.len() - done);
+        out[done..done + n].copy_from_slice(&buf.as_mut()[skip..skip + n]);
+        done += n;
+    }
+    Ok(())
+}
+
 #[cfg(target_os = "macos")]
-fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
+pub fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
     use std::os::fd::AsRawFd;
     let file = File::open(path)?;
     // SAFETY: fcntl on an fd this function owns; F_NOCACHE takes an int argument.
@@ -66,7 +72,7 @@ fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
 }
 
 #[cfg(target_os = "linux")]
-fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
+pub fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
     use std::os::unix::fs::OpenOptionsExt;
     match std::fs::OpenOptions::new()
         .read(true)
@@ -81,7 +87,7 @@ fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
+pub fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
     Ok((File::open(path)?, false))
 }
 
@@ -104,13 +110,13 @@ fn read_full(file: &File, off: u64, buf: &mut [u8]) -> io::Result<usize> {
 }
 
 /// A heap buffer aligned for direct I/O.
-struct Aligned {
+pub struct Aligned {
     ptr: *mut u8,
     layout: Layout,
 }
 
 impl Aligned {
-    fn new(len: usize) -> Self {
+    pub fn new(len: usize) -> Self {
         let layout = Layout::from_size_align(len.next_multiple_of(ALIGN), ALIGN).unwrap();
         // SAFETY: the layout has a non-zero size.
         let ptr = unsafe { alloc_zeroed(layout) };
@@ -118,12 +124,16 @@ impl Aligned {
         Self { ptr, layout }
     }
 
-    fn as_mut(&mut self) -> &mut [u8] {
+    pub fn len(&self) -> usize {
+        self.layout.size()
+    }
+
+    pub fn as_mut(&mut self) -> &mut [u8] {
         // SAFETY: ptr is a live allocation of layout.size() initialized bytes, owned by self.
         unsafe { std::slice::from_raw_parts_mut(self.ptr, self.layout.size()) }
     }
 
-    fn as_slice(&self) -> &[u8] {
+    pub fn as_slice(&self) -> &[u8] {
         // SAFETY: as in as_mut.
         unsafe { std::slice::from_raw_parts(self.ptr, self.layout.size()) }
     }

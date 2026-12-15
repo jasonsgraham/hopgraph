@@ -206,15 +206,27 @@ fn naive_tc(g: &Naive) -> u64 {
     t
 }
 
-/// Every reader: mmap with and without a hint, pread, and buffered with a cache far smaller than
-/// the graph (16 blocks of 4 KiB), so reads constantly evict.
+/// Every reader: mmap with and without a hint, pread, buffered with a cache far smaller than the
+/// graph (16 blocks of 4 KiB), so reads constantly evict, and on Linux io_uring batches with and
+/// without O_DIRECT, 4 reads in flight, so batches refill the queue.
 fn readers() -> Vec<Io> {
-    vec![
+    let mut v = vec![
         Io::Mmap(Advice::Normal),
         Io::Mmap(Advice::Random),
         Io::Pread,
         Io::Buffered(Arc::new(BlockCache::new(16 * 4096, 4096, 4))),
-    ]
+    ];
+    if cfg!(target_os = "linux") {
+        v.push(Io::Uring {
+            direct: false,
+            depth: 4,
+        });
+        v.push(Io::Uring {
+            direct: true,
+            depth: 4,
+        });
+    }
+    v
 }
 
 fn check_all(dir: &Path, reference: &Naive) {
@@ -225,27 +237,35 @@ fn check_all(dir: &Path, reference: &Naive) {
     let tc = naive_tc(reference);
     let khop_sources = kernels::khop::sources(n as u32, 50, 3);
     for io in readers() {
+        // Direct io_uring is for batches (k-hop); any other read through it is an uncached
+        // 4 KiB read, too slow to run every kernel on.
+        let batches_only = matches!(io, Io::Uring { direct: true, .. });
         for enc in [Encoding::Fixed, Encoding::Packed] {
+            if batches_only && enc == Encoding::Packed {
+                continue;
+            }
             let g = Graph::open(dir, &io, enc).unwrap();
             let what = format!("{} {io:?} {enc:?}", dir.display());
-            for cache in [false, true] {
-                let got = g.to_orig(kernels::pagerank::run(&g, 20, 0.85, cache).scores);
-                let err: f64 = got.iter().zip(&pr).map(|(a, b)| (a - b).abs()).sum();
-                assert!(err < 1e-12, "{what} pagerank L1 error {err}");
-            }
-            for s in bfs_sources {
+            if !batches_only {
+                for cache in [false, true] {
+                    let got = g.to_orig(kernels::pagerank::run(&g, 20, 0.85, cache).scores);
+                    let err: f64 = got.iter().zip(&pr).map(|(a, b)| (a - b).abs()).sum();
+                    assert!(err < 1e-12, "{what} pagerank L1 error {err}");
+                }
+                for s in bfs_sources {
+                    assert_eq!(
+                        g.to_orig(kernels::bfs::run(&g, g.node_of_orig(s))),
+                        naive_bfs(reference, s),
+                        "{what} bfs from {s}"
+                    );
+                }
                 assert_eq!(
-                    g.to_orig(kernels::bfs::run(&g, g.node_of_orig(s))),
-                    naive_bfs(reference, s),
-                    "{what} bfs from {s}"
+                    kernels::wcc::canonical_labels(&g, &kernels::wcc::run(&g)),
+                    wcc,
+                    "{what} wcc"
                 );
+                assert_eq!(kernels::tc::run(&g).triangles, tc, "{what} tc");
             }
-            assert_eq!(
-                kernels::wcc::canonical_labels(&g, &kernels::wcc::run(&g)),
-                wcc,
-                "{what} wcc"
-            );
-            assert_eq!(kernels::tc::run(&g).triangles, tc, "{what} tc");
             for (hops, both) in [(1, false), (2, false), (2, true), (3, true)] {
                 let want = naive_khop(reference, &g, &khop_sources, hops, both);
                 for prefetch in [false, enc == Encoding::Fixed] {
