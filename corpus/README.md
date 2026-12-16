@@ -8,6 +8,7 @@ From M1 on, ingest is tested against it (PLAN M1 acceptance): every fixture inge
 $ corpus/check              # validate every fixture; CI runs this
 $ corpus/check --list       # fixtures and what each covers
 $ corpus/generate           # rewrite the binary fixtures (see Binary fixtures)
+$ corpus/serve -- COMMAND   # run COMMAND against the HTTP and S3 test servers (see Remote fixtures)
 ```
 
 ## Layout
@@ -18,6 +19,7 @@ corpus/
   coverage.json             # the cases the corpus must cover, each with its source
   check                     # validator (Python; needs jsonschema)
   generate                  # writes the binary fixtures
+  serve                     # local HTTP and S3-compatible test servers for the remote fixtures
   fixtures/<area>/<name>/   # one fixture: expected.json plus its input files
 ```
 
@@ -119,7 +121,21 @@ Compressed, NumPy, Parquet, Arrow, and Kùzu export fixtures are written by [`ge
 
 ## Remote fixtures
 
-Paths may start with `{http}` or `{s3}`. The test servers of M0-17 serve `corpus/fixtures/` at those base URLs: `{http}/files/glob/parts/edges-1.csv` is `fixtures/files/glob/parts/edges-1.csv`, and `{s3}` is a bucket whose keys are the same relative paths. A remote fixture expects the same graph as the local fixture it reads.
+Paths may start with `{http}` or `{s3}`. The test servers of M0-17 ([`serve`](serve)) serve `corpus/fixtures/` at those base URLs: `{http}/files/glob/parts/edges-1.csv` is `fixtures/files/glob/parts/edges-1.csv`, and `{s3}` is a bucket whose keys are the same relative paths. A remote fixture expects the same graph as the local fixture it reads.
+
+`corpus/serve` starts both servers on free local ports and exports where they are, with fixed test credentials:
+
+| Variable | Value |
+| :--- | :--- |
+| `HOPGRAPH_TEST_HTTP` | `{http}`: anonymous HTTP. GET and HEAD, single byte ranges, `ETag`, `Last-Modified`; no directory listings |
+| `HOPGRAPH_TEST_HTTP_PRIVATE` | The same tree, answering 401 unless the request has `Authorization: Bearer $HOPGRAPH_TEST_HTTP_TOKEN` (the Hugging Face form) or Basic auth with `$HOPGRAPH_TEST_HTTP_USER` and `$HOPGRAPH_TEST_HTTP_PASSWORD` |
+| `HOPGRAPH_TEST_S3` | `{s3}`, which is `s3://corpus`: [versitygw](https://github.com/versity/versitygw) 1.12.0 (Apache-2.0) over the fixtures directory, path-style, Signature V4 only |
+| `AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | The S3 endpoint and credentials, in the variables AWS SDKs, the AWS CLI 2.13+, and the `object_store` crate read from the environment |
+| `AWS_ALLOW_HTTP`, `AWS_EC2_METADATA_DISABLED` | `true`: lets `object_store` use plain HTTP, and keeps clients from probing EC2 instance metadata for credentials |
+
+`corpus/serve -- COMMAND` runs a command with these variables and stops the servers when it exits. `corpus/serve` alone prints them as `export` lines and runs until Ctrl-C, and `--env-file` also writes them to a file. `corpus/serve --check`, which CI runs on Linux x86-64 and arm64 and on macOS arm64, reads every file the remote fixtures name through both servers: whole, by byte range, and by `HEAD`, with S3 listings paged two keys at a time. It also checks that requests are refused without credentials, with a wrong token or secret, and for paths outside the fixtures.
+
+The servers are for reading. versitygw serves the fixtures directory itself, so an S3 write would change the repository. versitygw is downloaded from its GitHub release on first use, checked against the SHA-256 pinned in `serve`, and kept in `target/test-servers/`. Builds are pinned for Linux and macOS only, so remote tests don't run on Windows.
 
 ## Coverage
 
