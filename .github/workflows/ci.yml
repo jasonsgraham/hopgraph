@@ -263,6 +263,29 @@ jobs:
       - name: Every fixture against its expected outcome's schema, the ingest spec schema, and coverage.json
         run: python corpus/check
 
+  remote-servers:
+    name: remote test servers (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, os: macos-26 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - uses: actions/cache@v6
+        with:
+          path: target/test-servers
+          key: test-servers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('corpus/serve') }}
+      - name: Serve the remote fixtures over HTTP and S3 and read them back (corpus/serve)
+        run: python corpus/serve --check
+
   web:
     name: web bundle
     runs-on: ubuntu-24.04
