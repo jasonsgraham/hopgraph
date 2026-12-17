@@ -1,0 +1,31 @@
+[package]
+name = "parser-spike"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+description = "M0-21 spike: a Cypher subset parsed by hand-written recursive descent, lalrpop, and pest into one AST"
+license = "Apache-2.0"
+
+# A spike: excluded from the workspace, never a dependency of crates/ (spikes/README.md).
+[workspace]
+
+[features]
+default = ["rd", "lalr", "pest"]
+# One feature per candidate, so each can be built (and timed, and sized) alone.
+rd = []
+lalr = ["dep:lalrpop", "dep:lalrpop-util"]
+pest = ["dep:pest", "dep:pest_derive"]
+
+[dependencies]
+lalrpop-util = { version = "0.23.2", default-features = false, features = ["lexer", "unicode"], optional = true }
+pest = { version = "2.9.7", optional = true }
+pest_derive = { version = "2.9.7", optional = true }
+
+[build-dependencies]
+lalrpop = { version = "0.23.2", optional = true }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+debug = "line-tables-only"

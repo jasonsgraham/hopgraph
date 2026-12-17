@@ -1,0 +1,199 @@
+//== node scan
+(match (path (node n)))
+(return all n)
+//== label and property
+(match (path (node p :Person)))
+(return all (. p name))
+//== multiple labels
+(match (path (node p :Person :Employee)))
+(return all p)
+//== property map
+(match (path (node p :Person (props (map (name "Ada") (born 1815))))))
+(return all p)
+//== parameter map
+(match (path (node p :Person (props $props))))
+(return all p)
+//== directed right
+(match (path (node a) (rel -> _ :KNOWS) (node b)))
+(return all a b)
+//== directed left
+(match (path (node a) (rel <- r :KNOWS) (node b)))
+(return all r)
+//== undirected
+(match (path (node a) (rel -- r) (node b)))
+(return all r)
+//== bare arrows
+(match (path (node a) (rel -> _) (node b) (rel <- _) (node c) (rel -- _) (node d)))
+(return all d)
+//== type alternation
+(match (path (node a) (rel -> r :KNOWS :LIKES) (node b)))
+(return all r)
+//== type alternation with colons
+(match (path (node a) (rel -> r :KNOWS :LIKES :FOLLOWS) (node b)))
+(return all r)
+//== relationship properties
+(match (path (node a) (rel -> r :KNOWS (props (map (since 2020)))) (node b)))
+(return all r)
+//== chain of hops
+(match (path (node a :Person) (rel -> _ :KNOWS) (node b) (rel -> _ :LIVES_IN) (node c :City)))
+(return all (. c name))
+//== several patterns
+(match (path (node a :Person)) (path (node b :City)))
+(return all a b)
+//== path variable
+(match (path p = (node a) (rel -> _ :KNOWS) (node b)))
+(return all p)
+//== variable length any
+(match (path (node a) (rel -> _ :KNOWS (walk _ _)) (node b)))
+(return all b)
+//== variable length exact
+(match (path (node a) (rel -> _ :KNOWS (walk 2 2)) (node b)))
+(return all b)
+//== variable length range
+(match (path (node a) (rel -> r :KNOWS (walk 1 3)) (node b)))
+(return all r)
+//== variable length upper only
+(match (path (node a) (rel -> _ :KNOWS (walk _ 5)) (node b)))
+(return all b)
+//== variable length lower only
+(match (path (node a) (rel -> _ :KNOWS (walk 2 _)) (node b)))
+(return all b)
+//== variable length with properties
+(match (path (node a) (rel -> _ :KNOWS (walk 1 2) (props (map (weight 1)))) (node b)))
+(return all b)
+//== kuzu shortest
+(match (path (node a :Person) (rel -> e :KNOWS (shortest 1 5)) (node b :Person)))
+(return all e)
+//== kuzu all shortest
+(match (path (node a) (rel -- e (all-shortest 1 3)) (node b)))
+(return all e)
+//== kuzu weighted shortest
+(match (path p = (node a) (rel -> e :ROAD (wshortest length _ _)) (node b)))
+(return all p)
+//== kuzu all weighted shortest
+(match (path (node a) (rel -> e :ROAD (all-wshortest length 1 10)) (node b)))
+(return all e)
+//== kuzu inline filter
+(match (path (node a) (rel -> e :KNOWS (walk 1 3 (filter r n (and (> (. r since) 2000) (> (. n age) 30))))) (node b)))
+(return all b)
+//== kuzu inline filter with placeholder
+(match (path (node a) (rel -> e :KNOWS (shortest 1 4 (filter r _ (< (. r weight) 10)))) (node b)))
+(return all e)
+//== shortestPath function
+(match (shortest-path p = (node a :Person) (rel -- _ :KNOWS (walk _ _)) (node b :Person)))
+(return all p)
+//== allShortestPaths function
+(match (all-shortest-paths p = (node a) (rel -> _ (walk _ 6)) (node b)))
+(return all p)
+//== where comparison
+(match (path (node n :Person)) (where (>= (. n age) 18)))
+(return all n)
+//== where boolean precedence
+(match (path (node n)) (where (or (= (. n a) 1) (xor (and (= (. n b) 2) (not (= (. n c) 3))) (<> (. n d) 4)))))
+(return all n)
+//== where string predicates
+(match (path (node n)) (where (and (and (starts-with (. n name) "A") (ends-with (. n name) "a")) (contains (. n bio) "math"))))
+(return all n)
+//== where in list
+(match (path (node n)) (where (in (. n id) (list 1 2 3))))
+(return all n)
+//== is null and is not null
+(match (path (node n)) (where (or (is-null (. n email)) (is-not-null (. n phone)))))
+(return all n)
+//== predicate binds tighter than comparison
+(match (path (node n)) (where (= (in (. n x) $xs) true)))
+(return all n)
+//== optional match
+(match (path (node a :Person)))
+(optional-match (path (node a) (rel -> _ :OWNS) (node c :Car)))
+(return all a c)
+//== with and aggregate
+(match (path (node a) (rel -> _ :KNOWS) (node b)))
+(with all a (as (count *) friends) (where (> friends 10)))
+(return all (. a name) friends)
+//== count distinct
+(match (path (node a) (rel -> _ :KNOWS) (node b)))
+(return all (as (count distinct b) n))
+//== return star
+(match (path (node n)))
+(return all *)
+//== return distinct
+(match (path (node n :Person)))
+(return distinct (. n city))
+//== order skip limit
+(match (path (node n)))
+(return all (as (. n name) name) (order (desc (. n age)) (asc name)) (skip 10) (limit 5))
+//== order ascending descending words
+(match (path (node n)))
+(return all n (order (asc (. n a)) (desc (. n b))))
+//== with order then where
+(match (path (node n)))
+(with all n (order (desc (. n score))) (limit 3) (where (> (. n score) 0)))
+(return all n)
+//== unwind
+(unwind (list 1 2 3) x)
+(return all (as (* x 2) doubled))
+//== unwind parameter
+(unwind $rows row)
+(match (path (node p :Paper (props (map (id (. row paper_id)))))))
+(return all (. row label) (avg (. p year)))
+//== call procedure
+(call db.schema ())
+//== call with arguments and yield
+(call hopgraph.algo.pagerank ("g" (map (damping 0.85) (iterations 20))) (yield node score))
+(return all node score (order (desc score)) (limit 10))
+//== call yield alias and where
+(call hopgraph.algo.wcc ("g") (yield (as node n) (as component c)) (where (= c 0)))
+(return all n)
+//== arithmetic precedence
+(return all (as (- (+ 1 (* 2 3)) (% (/ 4 2) 3)) x))
+//== power and unary minus
+(return all (as (^ (neg 2) 2) x) (as (neg (^ 2 2)) y) (as (pos 3) z))
+//== parenthesized expression
+(return all (as (* (+ 1 2) 3) x))
+//== literals
+(return all 42 3.14 6.02e23 0.001 "single" "double" true false null)
+//== string escapes
+(return all "it's" "say \"hi\"" "tab	here" "line\nbreak" "snow ☃" "back\\slash")
+//== list and map literals
+(return all (list 1 "two" (list 3)) (map (name "Ada") (tags (list "a" "b")) (nested (map (k 1)))) (list) (map))
+//== index and slice
+(return all (index $list 0) (slice $list 1 3) (slice $list _ 2) (slice $list 2 _) (. $map key))
+//== function calls
+(return all (toUpper "a") (size (list 1 2)) (coalesce null 1) (date.truncate "month" $d))
+//== case simple
+(match (path (node n)))
+(return all (as (case (. n kind) (when "a" 1) (when "b" 2) (else 0)) k))
+//== case searched
+(match (path (node n)))
+(return all (as (case (when (< (. n age) 18) "minor") (else "adult")) group))
+//== keywords as labels types and keys
+(match (path (node o :Order) (rel -> r :IN) (node c :Match (props (map (limit 1) (end 2))))))
+(return all (. o count) (. r order) (. c return))
+//== quoted names
+(match (path (node my node :Label With Spaces) (rel -> rel :TYPE-1) (node match)))
+(return all (. my node a`b) match)
+//== union
+(match (path (node a :Person)))
+(return all (as (. a name) name))
+UNION
+(match (path (node b :Company)))
+(return all (as (. b name) name))
+//== union all
+(return all (as 1 x))
+UNION ALL
+(return all (as 2 x))
+UNION
+(return all (as 3 x))
+//== case-insensitive keywords
+(match (path (node n :Person)) (where (> (. n age) 30)))
+(return all (. n name) (order (asc (. n name))) (limit 1))
+//== comments and whitespace
+(match (path (node n)))
+(return all n)
+//== trailing semicolon
+(match (path (node n)))
+(return all n)
+//== multi-line query
+(match (path (node a :Person) (rel -> _ :KNOWS (walk 1 2)) (node b :Person)) (where (<> a b)))
+(return all (as (. b name) name) (as (count *) paths) (order (desc paths)))

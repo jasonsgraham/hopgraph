@@ -1,0 +1,165 @@
+// Candidate 3: a PEG grammar for pest. Ordered choice with backtracking: alternatives are tried in
+// order, so a prefix must come after the longer form it is a prefix of. src/peg.rs builds the
+// shared AST from the parse tree.
+
+WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
+COMMENT    = _{ "//" ~ (!"\n" ~ ANY)* | "/*" ~ (!"*/" ~ ANY)* ~ "*/" }
+
+query  = { SOI ~ single ~ (union ~ single)* ~ ";"? ~ EOI }
+union  = { UNION ~ ALL? }
+single = { clause+ }
+clause = _{ match_clause | unwind | call | with | return_clause }
+
+match_clause  = { OPTIONAL? ~ MATCH ~ pattern ~ ("," ~ pattern)* ~ where_clause? }
+where_clause  = { WHERE ~ expr }
+unwind        = { UNWIND ~ expr ~ AS ~ variable }
+call          = { CALL ~ dotted ~ "(" ~ (expr ~ ("," ~ expr)*)? ~ ")" ~ yield_clause? }
+yield_clause  = { YIELD ~ yield_item ~ ("," ~ yield_item)* ~ where_clause? }
+yield_item    = { variable ~ (AS ~ variable)? }
+with          = { WITH ~ projection ~ where_clause? }
+return_clause = { RETURN ~ projection }
+projection    = { DISTINCT? ~ (star | item ~ ("," ~ item)*) ~ order? ~ skip? ~ limit? }
+star          = { "*" }
+item          = { expr ~ (AS ~ variable)? }
+order         = { ORDER ~ BY ~ sort_item ~ ("," ~ sort_item)* }
+sort_item     = { expr ~ (DESCENDING | DESC | ASCENDING | ASC)? }
+skip          = { SKIP ~ expr }
+limit         = { LIMIT ~ expr }
+
+// --- patterns --------------------------------------------------------------------------------
+
+pattern            = { (variable ~ "=")? ~ (shortest_path | all_shortest_paths | element) }
+shortest_path      = { ^"shortestPath" ~ "(" ~ element ~ ")" }
+all_shortest_paths = { ^"allShortestPaths" ~ "(" ~ element ~ ")" }
+element            = { node ~ (rel ~ node)* }
+node               = { "(" ~ variable? ~ label* ~ props? ~ ")" }
+label              = { ":" ~ symbol }
+props              = { map | parameter }
+rel                = { left_rel | right_rel | both_rel }
+left_rel           = { "<-" ~ detail? ~ "-" }
+right_rel          = { "-" ~ detail? ~ "->" }
+both_rel           = { "-" ~ detail? ~ "-" }
+detail             = { "[" ~ variable? ~ rel_types? ~ var_len? ~ props? ~ "]" }
+rel_types          = { ":" ~ symbol ~ ("|" ~ ":"? ~ symbol)* }
+var_len            = { "*" ~ walk? ~ bounds? ~ var_filter? }
+walk               = { shortest | all_shortest | wshortest | all_wshortest }
+shortest           = { SHORTEST }
+all_shortest       = { ALL ~ SHORTEST }
+wshortest          = { WSHORTEST ~ "(" ~ symbol ~ ")" }
+all_wshortest      = { ALL ~ WSHORTEST ~ "(" ~ symbol ~ ")" }
+bounds             = { range_both | range_from | range_to | exact }
+range_both         = { uint ~ ".." ~ uint }
+range_from         = { uint ~ ".." }
+range_to           = { ".." ~ uint }
+exact              = { uint }
+var_filter         = { "(" ~ variable ~ "," ~ variable ~ "|" ~ WHERE ~ expr ~ ")" }
+
+// --- expressions -----------------------------------------------------------------------------
+
+expr           = { or_expr }
+or_expr        = { xor_expr ~ (OR ~ xor_expr)* }
+xor_expr       = { and_expr ~ (XOR ~ and_expr)* }
+and_expr       = { not_expr ~ (AND ~ not_expr)* }
+not_expr       = { not* ~ comparison }
+not            = { NOT }
+comparison     = { predicate ~ (comp_op ~ predicate)? }
+comp_op        = { "<>" | "<=" | ">=" | "=" | "<" | ">" }
+predicate      = { additive ~ pred_suffix* }
+pred_suffix    = _{ in_suffix | starts_suffix | ends_suffix | contains_suffix | is_not_null | is_null }
+in_suffix       = { IN ~ additive }
+starts_suffix   = { STARTS ~ WITH ~ additive }
+ends_suffix     = { ENDS ~ WITH ~ additive }
+contains_suffix = { CONTAINS ~ additive }
+is_not_null     = { IS ~ NOT ~ NULL }
+is_null         = { IS ~ NULL }
+additive       = { multiplicative ~ (add_op ~ multiplicative)* }
+add_op         = { "+" | "-" }
+multiplicative = { power ~ (mul_op ~ power)* }
+mul_op         = { "*" | "/" | "%" }
+power          = { unary ~ (pow_op ~ unary)* }
+pow_op         = { "^" }
+unary          = { sign* ~ postfix }
+sign           = { "-" | "+" }
+postfix        = { atom ~ (prop | slice | index)* }
+prop           = { "." ~ symbol }
+slice          = { "[" ~ slice_lo? ~ ".." ~ slice_hi? ~ "]" }
+slice_lo       = { expr }
+slice_hi       = { expr }
+index          = { "[" ~ expr ~ "]" }
+
+atom          = _{ float | integer | string | parameter | true_lit | false_lit | null_lit | case_expr | count_star
+                 | function_call | variable | parenthesized | list | map }
+parenthesized = { "(" ~ expr ~ ")" }
+true_lit      = { TRUE }
+false_lit     = { FALSE }
+null_lit      = { NULL }
+count_star    = { ^"count" ~ "(" ~ "*" ~ ")" }
+function_call = { dotted ~ "(" ~ DISTINCT? ~ (expr ~ ("," ~ expr)*)? ~ ")" }
+dotted        = { symbol ~ ("." ~ symbol)* }
+list          = { "[" ~ (expr ~ ("," ~ expr)*)? ~ "]" }
+map           = { "{" ~ (map_entry ~ ("," ~ map_entry)*)? ~ "}" }
+map_entry     = { symbol ~ ":" ~ expr }
+case_expr     = { CASE ~ (!WHEN ~ expr)? ~ when_then+ ~ else_clause? ~ END }
+when_then     = { WHEN ~ expr ~ THEN ~ expr }
+else_clause   = { ELSE ~ expr }
+
+// --- tokens ----------------------------------------------------------------------------------
+
+float     = @{ ASCII_DIGIT+ ~ "." ~ ASCII_DIGIT+ ~ exponent? | ASCII_DIGIT+ ~ exponent }
+exponent  = _{ ^"e" ~ ("+" | "-")? ~ ASCII_DIGIT+ }
+integer   = @{ ASCII_DIGIT+ ~ !(ASCII_ALPHA | "_") }
+uint      = @{ ASCII_DIGIT+ }
+string    = ${ "\"" ~ dq_inner ~ "\"" | "'" ~ sq_inner ~ "'" }
+dq_inner  = @{ (escape | !("\"" | "\\") ~ ANY)* }
+sq_inner  = @{ (escape | !("'" | "\\") ~ ANY)* }
+escape    = @{ "\\" ~ ("n" | "t" | "r" | "b" | "f" | "\\" | "'" | "\"" | "u" ~ ASCII_HEX_DIGIT{4}) }
+parameter = @{ "$" ~ (ASCII_ALPHANUMERIC | "_")+ }
+ident     = @{ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
+quoted    = @{ "`" ~ ("``" | !"`" ~ ANY)* ~ "`" }
+// Variables can't be reserved words; labels, types, keys, and name parts can.
+variable  = @{ !keyword ~ ident | quoted }
+symbol    = @{ ident | quoted }
+
+idc        = _{ ASCII_ALPHANUMERIC | "_" }
+keyword    = @{ MATCH | OPTIONAL | WHERE | WITH | RETURN | ORDER | BY | SKIP | LIMIT | UNWIND | AS | CALL | YIELD
+             | UNION | ALL | DISTINCT | ASCENDING | ASC | DESCENDING | DESC | AND | OR | XOR | NOT | IN | STARTS
+             | ENDS | CONTAINS | IS | NULL | TRUE | FALSE | CASE | WHEN | THEN | ELSE | END | SHORTEST | WSHORTEST }
+MATCH      = @{ ^"match" ~ !idc }
+OPTIONAL   = @{ ^"optional" ~ !idc }
+WHERE      = @{ ^"where" ~ !idc }
+WITH       = @{ ^"with" ~ !idc }
+RETURN     = @{ ^"return" ~ !idc }
+ORDER      = @{ ^"order" ~ !idc }
+BY         = @{ ^"by" ~ !idc }
+SKIP       = @{ ^"skip" ~ !idc }
+LIMIT      = @{ ^"limit" ~ !idc }
+UNWIND     = @{ ^"unwind" ~ !idc }
+AS         = @{ ^"as" ~ !idc }
+CALL       = @{ ^"call" ~ !idc }
+YIELD      = @{ ^"yield" ~ !idc }
+UNION      = @{ ^"union" ~ !idc }
+ALL        = @{ ^"all" ~ !idc }
+DISTINCT   = @{ ^"distinct" ~ !idc }
+ASCENDING  = @{ ^"ascending" ~ !idc }
+ASC        = @{ ^"asc" ~ !idc }
+DESCENDING = @{ ^"descending" ~ !idc }
+DESC       = @{ ^"desc" ~ !idc }
+AND        = @{ ^"and" ~ !idc }
+OR         = @{ ^"or" ~ !idc }
+XOR        = @{ ^"xor" ~ !idc }
+NOT        = @{ ^"not" ~ !idc }
+IN         = @{ ^"in" ~ !idc }
+STARTS     = @{ ^"starts" ~ !idc }
+ENDS       = @{ ^"ends" ~ !idc }
+CONTAINS   = @{ ^"contains" ~ !idc }
+IS         = @{ ^"is" ~ !idc }
+NULL       = @{ ^"null" ~ !idc }
+TRUE       = @{ ^"true" ~ !idc }
+FALSE      = @{ ^"false" ~ !idc }
+CASE       = @{ ^"case" ~ !idc }
+WHEN       = @{ ^"when" ~ !idc }
+THEN       = @{ ^"then" ~ !idc }
+ELSE       = @{ ^"else" ~ !idc }
+END        = @{ ^"end" ~ !idc }
+SHORTEST   = @{ ^"shortest" ~ !idc }
+WSHORTEST  = @{ ^"wshortest" ~ !idc }
