@@ -38,7 +38,7 @@ Measured on `ref-mac` (M2, macOS 26.7, Rust 1.100.1), 2026-12-17.
 | Lexer errors that say what's wrong (unterminated string or comment, bad character) | **3 of 3** | 0 of 3 | 0 of 3 |
 | Parse time per query (68 queries, 16–131 bytes) | **2.0 µs** | 17.7 µs | 10.5 µs |
 | Throughput | **27 MB/s** | 3.2 MB/s | 5.3 MB/s |
-| Hand-written lines (non-blank, non-comment) | 877 | **382** (261 grammar + 121 glue) | 599 (147 grammar + 452 tree walk) |
+| Hand-written lines (non-blank, non-comment, after `rustfmt`) | 1,026 | **422** (265 grammar + 157 glue) | 686 (152 grammar + 534 tree walk) |
 | Generated code | none | 21,071 lines (738 KB) | proc-macro output, not counted |
 | Linked dependencies | **none** | 4 | 8 |
 | Dependencies to build (incl. build-time and proc-macro) | **none** | 45 | 20 |
@@ -81,7 +81,7 @@ pest:    1:1   expected single
 
 5. **Adding Kùzu forms is cheap in all three.** `* TRAIL` and `* ACYCLIC` took 5, 5, and 11 lines, plus 6 shared lines in the AST and its printer. lalrpop confirmed at build time that the two new keywords add no conflict. The existing Kùzu forms (four shortest-path modes and the inline filter) fit without restructuring in any candidate.
 6. **Context-dependent tokens favor rd and pest.** Cypher's `<-` is an arrow in patterns and `<` then `-` in expressions. pest handles it naturally (no lexer), and rd needs 8 lines. lalrpop, with a context-free lexer, would need its own lexer or duplicated grammar rules. Cypher has more such spots in the full language: keywords as names in more positions, `..` in ranges vs. lists, map projections `n {.name}`, and Kùzu's `-[* ACYCLIC]-` vs. `*`.
-7. **rd costs code and loses the ambiguity check.** It is about 2.3× the hand-written lines of lalrpop, and nothing proves the grammar unambiguous. The checks it needs instead are a corpus of queries parsed to reviewed trees (as here), the openCypher TCK, and fuzzing (PLAN M1 fuzzes readers the same way). An LR grammar kept as a test oracle could restore the ambiguity check, but it would be a second grammar to keep in sync.
+7. **rd costs code and loses the ambiguity check.** It is about 2.4× the hand-written lines of lalrpop, and nothing proves the grammar unambiguous. The checks it needs instead are a corpus of queries parsed to reviewed trees (as here), the openCypher TCK, and fuzzing (PLAN M1 fuzzes readers the same way). An LR grammar kept as a test oracle could restore the ambiguity check, but it would be a second grammar to keep in sync.
 8. **Compile time and size favor rd clearly.** No dependencies, about 0.1 s per edit in a dev build, and 152 KB, against 1.5–1.9 s and 0.5–1.1 MB for the generators. lalrpop's generated parser is 21,000 lines of Rust that every clean build compiles. For an embedded library shipped in a Python wheel and a CLI, the size matters.
 9. **Parse speed doesn't decide this, but rd is fastest.** All three parse a typical query in 2–18 µs, far below planning and execution. rd is 5–9× faster mostly because the generators' lexing is general: lalrpop's regex lexer and pest's backtracking.
 
