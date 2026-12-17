@@ -84,7 +84,7 @@ pub struct Rel {
 }
 
 /// Kùzu's recursive-relationship modes: `*`, `* SHORTEST`, `* ALL SHORTEST`, `* WSHORTEST(w)`,
-/// `* ALL WSHORTEST(w)`.
+/// `* ALL WSHORTEST(w)`, `* TRAIL`, `* ACYCLIC`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Walk {
     Any,
@@ -92,6 +92,8 @@ pub enum Walk {
     AllShortest,
     WShortest(String),
     AllWShortest(String),
+    Trail,
+    Acyclic,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -197,7 +199,15 @@ impl Display for Query {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         for (i, part) in self.parts.iter().enumerate() {
             if i > 0 {
-                writeln!(f, "{}", if self.all[i - 1] { "UNION ALL" } else { "UNION" })?;
+                writeln!(
+                    f,
+                    "{}",
+                    if self.all[i - 1] {
+                        "UNION ALL"
+                    } else {
+                        "UNION"
+                    }
+                )?;
             }
             for c in part {
                 writeln!(f, "{c}")?;
@@ -331,6 +341,8 @@ impl Display for Rel {
                 Walk::AllShortest => "all-shortest".to_string(),
                 Walk::WShortest(w) => format!("wshortest {w}"),
                 Walk::AllWShortest(w) => format!("all-wshortest {w}"),
+                Walk::Trail => "trail".to_string(),
+                Walk::Acyclic => "acyclic".to_string(),
             };
             let b = |x: Option<u64>| x.map_or("_".to_string(), |x| x.to_string());
             write!(f, " ({walk} {} {}", b(v.min), b(v.max))?;
@@ -400,7 +412,8 @@ impl Display for Expr {
             Expr::Prop(e, k) => write!(f, "(. {e} {k})"),
             Expr::Index(e, i) => write!(f, "(index {e} {i})"),
             Expr::Slice(e, a, b) => {
-                let s = |x: &Option<Box<Expr>>| x.as_ref().map_or("_".to_string(), |x| x.to_string());
+                let s =
+                    |x: &Option<Box<Expr>>| x.as_ref().map_or("_".to_string(), |x| x.to_string());
                 write!(f, "(slice {e} {} {})", s(a), s(b))
             }
             Expr::Call {
@@ -408,7 +421,12 @@ impl Display for Expr {
                 distinct,
                 args,
             } => {
-                write!(f, "({}{}", name.join("."), if *distinct { " distinct" } else { "" })?;
+                write!(
+                    f,
+                    "({}{}",
+                    name.join("."),
+                    if *distinct { " distinct" } else { "" }
+                )?;
                 for a in args {
                     write!(f, " {a}")?;
                 }
@@ -417,7 +435,9 @@ impl Display for Expr {
             Expr::CountStar => f.write_str("(count *)"),
             Expr::Unary(op, e) => write!(f, "({op} {e})"),
             Expr::Binary(op, l, r) => write!(f, "({op} {l} {r})"),
-            Expr::IsNull(e, not) => write!(f, "({} {e})", if *not { "is-not-null" } else { "is-null" }),
+            Expr::IsNull(e, not) => {
+                write!(f, "({} {e})", if *not { "is-not-null" } else { "is-null" })
+            }
             Expr::Case {
                 subject,
                 whens,

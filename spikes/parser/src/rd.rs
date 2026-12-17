@@ -28,8 +28,8 @@ struct Token {
 }
 
 const PUNCT: &[&str] = &[
-    "<>", "<=", ">=", "<-", "->", "..", "(", ")", "[", "]", "{", "}", ",", ":", ";", ".", "|", "=", "<", ">", "+", "-",
-    "*", "/", "%", "^",
+    "<>", "<=", ">=", "<-", "->", "..", "(", ")", "[", "]", "{", "}", ",", ":", ";", ".", "|", "=",
+    "<", ">", "+", "-", "*", "/", "%", "^",
 ];
 
 fn lex(src: &str) -> Result<Vec<Token>, ParseError> {
@@ -47,9 +47,9 @@ fn lex(src: &str) -> Result<Vec<Token>, ParseError> {
             continue;
         }
         if src[i..].starts_with("/*") {
-            let end = src[i + 2..]
-                .find("*/")
-                .ok_or_else(|| ParseError::new(i, i + 2, "unterminated comment: `/*` has no closing `*/`"))?;
+            let end = src[i + 2..].find("*/").ok_or_else(|| {
+                ParseError::new(i, i + 2, "unterminated comment: `/*` has no closing `*/`")
+            })?;
             i += end + 4;
             continue;
         }
@@ -64,7 +64,13 @@ fn lex(src: &str) -> Result<Vec<Token>, ParseError> {
             i += 1;
             loop {
                 match src[i..].chars().next() {
-                    None => return Err(ParseError::new(start, start + 1, "unterminated quoted name: the opening backtick has no closing one")),
+                    None => {
+                        return Err(ParseError::new(
+                            start,
+                            start + 1,
+                            "unterminated quoted name: the opening backtick has no closing one",
+                        ));
+                    }
                     Some('`') if src[i + 1..].starts_with('`') => {
                         s.push('`');
                         i += 2;
@@ -107,14 +113,23 @@ fn lex(src: &str) -> Result<Vec<Token>, ParseError> {
                 }
             }
             if i < b.len() && (b[i].is_ascii_alphabetic() || b[i] == b'_') {
-                return Err(ParseError::new(start, i + 1, "invalid number: a digit sequence can't be followed by a letter")
-                    .with_help("names start with a letter or `_`; quote other names with backticks"));
+                return Err(ParseError::new(
+                    start,
+                    i + 1,
+                    "invalid number: a digit sequence can't be followed by a letter",
+                )
+                .with_help("names start with a letter or `_`; quote other names with backticks"));
             }
             let text = &src[start..i];
             if float {
-                Tok::Float(text.parse().map_err(|_| ParseError::new(start, i, "invalid number"))?)
+                Tok::Float(
+                    text.parse()
+                        .map_err(|_| ParseError::new(start, i, "invalid number"))?,
+                )
             } else {
-                Tok::Int(text.parse().map_err(|_| ParseError::new(start, i, "integer is too large: it doesn't fit in 64 bits"))?)
+                Tok::Int(text.parse().map_err(|_| {
+                    ParseError::new(start, i, "integer is too large: it doesn't fit in 64 bits")
+                })?)
             }
         } else if c == b'\'' || c == b'"' {
             let quote = c as char;
@@ -122,13 +137,19 @@ fn lex(src: &str) -> Result<Vec<Token>, ParseError> {
             i += 1;
             loop {
                 let Some(ch) = src[i..].chars().next() else {
-                    return Err(ParseError::new(start, start + 1, "unterminated string: the opening quote has no closing one"));
+                    return Err(ParseError::new(
+                        start,
+                        start + 1,
+                        "unterminated string: the opening quote has no closing one",
+                    ));
                 };
                 i += ch.len_utf8();
                 match ch {
                     c if c == quote => break,
                     '\\' => {
-                        let Some(e) = src[i..].chars().next() else { continue };
+                        let Some(e) = src[i..].chars().next() else {
+                            continue;
+                        };
                         let esc_start = i - 1;
                         i += e.len_utf8();
                         s.push(match e {
@@ -163,7 +184,11 @@ fn lex(src: &str) -> Result<Vec<Token>, ParseError> {
                 i += 1;
             }
             if i == start + 1 {
-                return Err(ParseError::new(start, start + 1, "expected a parameter name after `$`"));
+                return Err(ParseError::new(
+                    start,
+                    start + 1,
+                    "expected a parameter name after `$`",
+                ));
             }
             Tok::Param(src[start + 1..i].to_string())
         } else if let Some(p) = PUNCT.iter().find(|p| src[i..].starts_with(**p)) {
@@ -171,7 +196,11 @@ fn lex(src: &str) -> Result<Vec<Token>, ParseError> {
             Tok::Punct(p)
         } else {
             let ch = src[i..].chars().next().unwrap();
-            return Err(ParseError::new(i, i + ch.len_utf8(), format!("unexpected character `{ch}`")));
+            return Err(ParseError::new(
+                i,
+                i + ch.len_utf8(),
+                format!("unexpected character `{ch}`"),
+            ));
         };
         out.push(Token { tok, start, end: i });
     }
@@ -260,17 +289,29 @@ impl Parser<'_> {
     }
     fn error(&self, expected: &str) -> ParseError {
         let t = self.tok();
-        let mut e = ParseError::new(t.start, t.end, format!("expected {expected}, found {}", describe(&t.tok)));
+        let mut e = ParseError::new(
+            t.start,
+            t.end,
+            format!("expected {expected}, found {}", describe(&t.tok)),
+        );
         if self.at("=") && self.pos > 0 && matches!(self.toks[self.pos - 1].tok, Tok::Punct("=")) {
             e = e.with_help("`==` isn't an operator: equality is a single `=`");
         }
         e
     }
     fn expect_kw(&mut self, kw: &str) -> R<()> {
-        if self.eat_kw(kw) { Ok(()) } else { Err(self.error(&format!("`{kw}`"))) }
+        if self.eat_kw(kw) {
+            Ok(())
+        } else {
+            Err(self.error(&format!("`{kw}`")))
+        }
     }
     fn expect(&mut self, p: &str) -> R<()> {
-        if self.eat(p) { Ok(()) } else { Err(self.error(&format!("`{p}`"))) }
+        if self.eat(p) {
+            Ok(())
+        } else {
+            Err(self.error(&format!("`{p}`")))
+        }
     }
     /// Expects the `close` of a bracket opened at `open`, naming the opener when it's missing.
     fn close(&mut self, close: &str, open: &Token) -> R<()> {
@@ -279,7 +320,9 @@ impl Parser<'_> {
         }
         let (line, col) = ParseError::new(open.start, open.end, "").line_col(self.src);
         let opener = describe(&open.tok);
-        Err(self.error(&format!("`{close}`")).with_help(format!("to close the {opener} at {line}:{col}")))
+        Err(self
+            .error(&format!("`{close}`"))
+            .with_help(format!("to close the {opener} at {line}:{col}")))
     }
 
     /// A variable: a name that isn't a reserved word.
@@ -352,11 +395,17 @@ impl Parser<'_> {
                 self.call()?
             } else if self.eat_kw("WITH") {
                 let projection = self.projection("WITH")?;
-                let filter = if self.eat_kw("WHERE") { Some(self.expr()?) } else { None };
+                let filter = if self.eat_kw("WHERE") {
+                    Some(self.expr()?)
+                } else {
+                    None
+                };
                 Clause::With { projection, filter }
             } else if self.eat_kw("RETURN") {
                 Clause::Return(self.projection("RETURN")?)
-            } else if clauses.is_empty() || !matches!(self.peek(), Tok::Eof | Tok::Punct(";")) && !self.at_kw("UNION") {
+            } else if clauses.is_empty()
+                || !matches!(self.peek(), Tok::Eof | Tok::Punct(";")) && !self.at_kw("UNION")
+            {
                 return Err(self.clause_error());
             } else {
                 return Ok(clauses);
@@ -372,7 +421,11 @@ impl Parser<'_> {
         while self.eat(",") {
             patterns.push(self.pattern()?);
         }
-        let filter = if self.eat_kw("WHERE") { Some(self.expr()?) } else { None };
+        let filter = if self.eat_kw("WHERE") {
+            Some(self.expr()?)
+        } else {
+            None
+        };
         Ok(Clause::Match {
             optional,
             patterns,
@@ -394,7 +447,11 @@ impl Parser<'_> {
         if self.eat_kw("YIELD") {
             loop {
                 let name = self.variable("a procedure output name")?;
-                let alias = if self.eat_kw("AS") { Some(self.variable("a variable after AS")?) } else { None };
+                let alias = if self.eat_kw("AS") {
+                    Some(self.variable("a variable after AS")?)
+                } else {
+                    None
+                };
                 yields.push((name, alias));
                 if !self.eat(",") {
                     break;
@@ -423,7 +480,11 @@ impl Parser<'_> {
             let mut items = Vec::new();
             loop {
                 let e = self.expr()?;
-                let alias = if self.eat_kw("AS") { Some(self.variable("a variable after AS")?) } else { None };
+                let alias = if self.eat_kw("AS") {
+                    Some(self.variable("a variable after AS")?)
+                } else {
+                    None
+                };
                 items.push((e, alias));
                 if !self.eat(",") {
                     break;
@@ -448,8 +509,16 @@ impl Parser<'_> {
                 }
             }
         }
-        let skip = if self.eat_kw("SKIP") { Some(self.expr()?) } else { None };
-        let limit = if self.eat_kw("LIMIT") { Some(self.expr()?) } else { None };
+        let skip = if self.eat_kw("SKIP") {
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        let limit = if self.eat_kw("LIMIT") {
+            Some(self.expr()?)
+        } else {
+            None
+        };
         Ok(Projection {
             distinct,
             items,
@@ -462,7 +531,9 @@ impl Parser<'_> {
     // --- patterns ------------------------------------------------------------------------------
 
     fn pattern(&mut self) -> R<Pattern> {
-        let var = if matches!(self.peek(), Tok::Ident(_) | Tok::Quoted(_)) && matches!(self.peek_at(1), Tok::Punct("=")) {
+        let var = if matches!(self.peek(), Tok::Ident(_) | Tok::Quoted(_))
+            && matches!(self.peek_at(1), Tok::Punct("="))
+        {
             let v = self.variable("a path variable")?;
             self.bump();
             Some(v)
@@ -480,10 +551,20 @@ impl Parser<'_> {
             self.expect("(")?;
             let (start, hops) = self.element()?;
             self.close(")", &open)?;
-            return Ok(Pattern { var, kind, start, hops });
+            return Ok(Pattern {
+                var,
+                kind,
+                start,
+                hops,
+            });
         }
         let (start, hops) = self.element()?;
-        Ok(Pattern { var, kind, start, hops })
+        Ok(Pattern {
+            var,
+            kind,
+            start,
+            hops,
+        })
     }
 
     fn element(&mut self) -> R<(Node, Vec<(Rel, Node)>)> {
@@ -501,7 +582,11 @@ impl Parser<'_> {
         if !self.eat("(") {
             return Err(self.error("`(` to start a node pattern"));
         }
-        let var = if matches!(self.peek(), Tok::Ident(_) | Tok::Quoted(_)) { Some(self.variable("a node variable")?) } else { None };
+        let var = if matches!(self.peek(), Tok::Ident(_) | Tok::Quoted(_)) {
+            Some(self.variable("a node variable")?)
+        } else {
+            None
+        };
         let mut labels = Vec::new();
         while self.eat(":") {
             labels.push(self.symbol("a label after `:`")?);
@@ -540,10 +625,12 @@ impl Parser<'_> {
                 rel.var = Some(self.variable("a relationship variable")?);
             }
             if self.eat(":") {
-                rel.types.push(self.symbol("a relationship type after `:`")?);
+                rel.types
+                    .push(self.symbol("a relationship type after `:`")?);
                 while self.eat("|") {
                     self.eat(":");
-                    rel.types.push(self.symbol("a relationship type after `|`")?);
+                    rel.types
+                        .push(self.symbol("a relationship type after `|`")?);
                 }
             }
             if self.eat("*") {
@@ -554,7 +641,9 @@ impl Parser<'_> {
         }
         if left {
             if self.at("->") {
-                return Err(self.error("`-`").with_help("a relationship pattern has one direction: `<-[…]-` or `-[…]->`"));
+                return Err(self
+                    .error("`-`")
+                    .with_help("a relationship pattern has one direction: `<-[…]-` or `-[…]->`"));
             }
             self.expect("-")?;
             rel.dir = Dir::Left;
@@ -565,7 +654,8 @@ impl Parser<'_> {
         } else {
             let mut e = self.error("`-` or `->` to end the relationship pattern");
             if self.at(">") {
-                e = e.with_help("write the arrow as `->`, with no space or `]` between `-` and `>`");
+                e = e
+                    .with_help("write the arrow as `->`, with no space or `]` between `-` and `>`");
             }
             return Err(e);
         }
@@ -585,6 +675,10 @@ impl Parser<'_> {
             self.bump();
             self.bump();
             Walk::AllWShortest(self.weight()?)
+        } else if self.eat_kw("TRAIL") {
+            Walk::Trail
+        } else if self.eat_kw("ACYCLIC") {
+            Walk::Acyclic
         } else if self.at_kw("ALL") {
             self.bump();
             return Err(self.error("`SHORTEST` or `WSHORTEST` after `* ALL`"));
@@ -609,10 +703,16 @@ impl Parser<'_> {
             && a > b
         {
             let t = &self.toks[self.pos - 1];
-            return Err(ParseError::new(t.start, t.end, format!("invalid range: the lower bound {a} is above the upper bound {b}")));
+            return Err(ParseError::new(
+                t.start,
+                t.end,
+                format!("invalid range: the lower bound {a} is above the upper bound {b}"),
+            ));
         }
         if matches!(self.peek(), Tok::Float(_)) {
-            return Err(self.error("a range such as `1..3`").with_help("ranges use two dots and whole numbers: `*1..3`"));
+            return Err(self
+                .error("a range such as `1..3`")
+                .with_help("ranges use two dots and whole numbers: `*1..3`"));
         }
         let mut filter = None;
         let open = self.tok().clone();
@@ -629,7 +729,12 @@ impl Parser<'_> {
         if min.is_none() && max.is_none() {
             min = None;
         }
-        Ok(VarLen { walk, min, max, filter })
+        Ok(VarLen {
+            walk,
+            min,
+            max,
+            filter,
+        })
     }
 
     fn weight(&mut self) -> R<String> {
@@ -677,7 +782,8 @@ impl Parser<'_> {
         match self.peek() {
             Tok::Punct("=") => Some(Op::Eq),
             Tok::Punct("<>") => Some(Op::Ne),
-            Tok::Punct("<") => Some(Op::Lt),
+            // In an expression, `<-` is `<` then a minus: `a<-1` is `a < -1`.
+            Tok::Punct("<") | Tok::Punct("<-") => Some(Op::Lt),
             Tok::Punct("<=") => Some(Op::Le),
             Tok::Punct(">") => Some(Op::Gt),
             Tok::Punct(">=") => Some(Op::Ge),
@@ -686,13 +792,23 @@ impl Parser<'_> {
     }
     fn comparison(&mut self) -> R<Expr> {
         let l = self.predicate()?;
-        let Some(op) = self.comp_op() else { return Ok(l) };
-        self.bump();
+        let Some(op) = self.comp_op() else {
+            return Ok(l);
+        };
+        let t = &mut self.toks[self.pos];
+        if t.tok == Tok::Punct("<-") {
+            t.tok = Tok::Punct("-");
+            t.start += 1;
+        } else {
+            self.bump();
+        }
         let r = self.predicate()?;
         if self.comp_op().is_some() {
             let t = self.tok();
-            return Err(ParseError::new(t.start, t.end, "comparisons can't be chained")
-                .with_help("write `a < b AND b < c` instead of `a < b < c`"));
+            return Err(
+                ParseError::new(t.start, t.end, "comparisons can't be chained")
+                    .with_help("write `a < b AND b < c` instead of `a < b < c`"),
+            );
         }
         Ok(Expr::bin(op, l, r))
     }
@@ -770,14 +886,22 @@ impl Parser<'_> {
             } else if self.at("[") {
                 let open = self.bump();
                 if self.eat("..") {
-                    let hi = if self.at("]") { None } else { Some(Box::new(self.expr()?)) };
+                    let hi = if self.at("]") {
+                        None
+                    } else {
+                        Some(Box::new(self.expr()?))
+                    };
                     self.close("]", &open)?;
                     e = Expr::Slice(Box::new(e), None, hi);
                     continue;
                 }
                 let i = self.expr()?;
                 if self.eat("..") {
-                    let hi = if self.at("]") { None } else { Some(Box::new(self.expr()?)) };
+                    let hi = if self.at("]") {
+                        None
+                    } else {
+                        Some(Box::new(self.expr()?))
+                    };
                     self.close("]", &open)?;
                     e = Expr::Slice(Box::new(e), Some(Box::new(i)), hi);
                 } else {
@@ -800,7 +924,9 @@ impl Parser<'_> {
             out.push(self.expr()?);
             if self.eat(",") {
                 if self.at(close) {
-                    return Err(self.error("an expression after `,`").with_help("remove the trailing comma"));
+                    return Err(self
+                        .error("an expression after `,`")
+                        .with_help("remove the trailing comma"));
                 }
                 continue;
             }
@@ -832,9 +958,13 @@ impl Parser<'_> {
         match &t.tok {
             &Tok::Int(i) => {
                 self.bump();
-                i64::try_from(i)
-                    .map(Expr::Int)
-                    .map_err(|_| ParseError::new(t.start, t.end, "integer is too large: it doesn't fit in a signed 64-bit integer"))
+                i64::try_from(i).map(Expr::Int).map_err(|_| {
+                    ParseError::new(
+                        t.start,
+                        t.end,
+                        "integer is too large: it doesn't fit in a signed 64-bit integer",
+                    )
+                })
             }
             &Tok::Float(x) => {
                 self.bump();
@@ -877,7 +1007,9 @@ impl Parser<'_> {
             Tok::Ident(_) | Tok::Quoted(_) => {
                 // A function call is a dotted name followed by `(`; anything else is a variable.
                 let mut n = 1;
-                while matches!(self.peek_at(n), Tok::Punct(".")) && matches!(self.peek_at(n + 1), Tok::Ident(_) | Tok::Quoted(_)) {
+                while matches!(self.peek_at(n), Tok::Punct("."))
+                    && matches!(self.peek_at(n + 1), Tok::Ident(_) | Tok::Quoted(_))
+                {
                     n += 2;
                 }
                 if matches!(self.peek_at(n), Tok::Punct("(")) {
@@ -902,12 +1034,20 @@ impl Parser<'_> {
         }
         let distinct = self.eat_kw("DISTINCT");
         let args = self.list_until(")", &open)?;
-        Ok(Expr::Call { name, distinct, args })
+        Ok(Expr::Call {
+            name,
+            distinct,
+            args,
+        })
     }
 
     fn case(&mut self) -> R<Expr> {
         let open = self.bump();
-        let subject = if self.at_kw("WHEN") { None } else { Some(Box::new(self.expr()?)) };
+        let subject = if self.at_kw("WHEN") {
+            None
+        } else {
+            Some(Box::new(self.expr()?))
+        };
         let mut whens = Vec::new();
         while self.eat_kw("WHEN") {
             let w = self.expr()?;
@@ -917,11 +1057,21 @@ impl Parser<'_> {
         if whens.is_empty() {
             return Err(self.error("`WHEN`"));
         }
-        let otherwise = if self.eat_kw("ELSE") { Some(Box::new(self.expr()?)) } else { None };
+        let otherwise = if self.eat_kw("ELSE") {
+            Some(Box::new(self.expr()?))
+        } else {
+            None
+        };
         if !self.eat_kw("END") {
             let (line, col) = ParseError::new(open.start, open.end, "").line_col(self.src);
-            return Err(self.error("`END`").with_help(format!("to close the CASE at {line}:{col}")));
+            return Err(self
+                .error("`END`")
+                .with_help(format!("to close the CASE at {line}:{col}")));
         }
-        Ok(Expr::Case { subject, whens, otherwise })
+        Ok(Expr::Case {
+            subject,
+            whens,
+            otherwise,
+        })
     }
 }

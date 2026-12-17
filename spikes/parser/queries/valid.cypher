@@ -52,6 +52,10 @@ MATCH (a)-[e:ROAD* ALL WSHORTEST(length) 1..10]->(b) RETURN e
 MATCH (a)-[e:KNOWS*1..3 (r, n | WHERE r.since > 2000 AND n.age > 30)]->(b) RETURN b
 //== kuzu inline filter with placeholder
 MATCH (a)-[e:KNOWS* SHORTEST 1..4 (r, _ | WHERE r.weight < 10)]->(b) RETURN e
+//== kuzu trail
+MATCH (a)-[e:KNOWS* TRAIL 2..3]->(b) RETURN e
+//== kuzu acyclic
+MATCH (a)-[e* ACYCLIC 1..3]-(b) RETURN e
 //== shortestPath function
 MATCH p = shortestPath((a:Person)-[:KNOWS*]-(b:Person)) RETURN p
 //== allShortestPaths function

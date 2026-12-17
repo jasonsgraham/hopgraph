@@ -42,7 +42,9 @@ both_rel           = { "-" ~ detail? ~ "-" }
 detail             = { "[" ~ variable? ~ rel_types? ~ var_len? ~ props? ~ "]" }
 rel_types          = { ":" ~ symbol ~ ("|" ~ ":"? ~ symbol)* }
 var_len            = { "*" ~ walk? ~ bounds? ~ var_filter? }
-walk               = { shortest | all_shortest | wshortest | all_wshortest }
+walk               = { shortest | all_shortest | wshortest | all_wshortest | trail | acyclic }
+trail              = { TRAIL }
+acyclic            = { ACYCLIC }
 shortest           = { SHORTEST }
 all_shortest       = { ALL ~ SHORTEST }
 wshortest          = { WSHORTEST ~ "(" ~ symbol ~ ")" }
@@ -123,7 +125,8 @@ symbol    = @{ ident | quoted }
 idc        = _{ ASCII_ALPHANUMERIC | "_" }
 keyword    = @{ MATCH | OPTIONAL | WHERE | WITH | RETURN | ORDER | BY | SKIP | LIMIT | UNWIND | AS | CALL | YIELD
              | UNION | ALL | DISTINCT | ASCENDING | ASC | DESCENDING | DESC | AND | OR | XOR | NOT | IN | STARTS
-             | ENDS | CONTAINS | IS | NULL | TRUE | FALSE | CASE | WHEN | THEN | ELSE | END | SHORTEST | WSHORTEST }
+             | ENDS | CONTAINS | IS | NULL | TRUE | FALSE | CASE | WHEN | THEN | ELSE | END | SHORTEST | WSHORTEST
+             | TRAIL | ACYCLIC }
 MATCH      = @{ ^"match" ~ !idc }
 OPTIONAL   = @{ ^"optional" ~ !idc }
 WHERE      = @{ ^"where" ~ !idc }
@@ -163,3 +166,5 @@ ELSE       = @{ ^"else" ~ !idc }
 END        = @{ ^"end" ~ !idc }
 SHORTEST   = @{ ^"shortest" ~ !idc }
 WSHORTEST  = @{ ^"wshortest" ~ !idc }
+TRAIL      = @{ ^"trail" ~ !idc }
+ACYCLIC    = @{ ^"acyclic" ~ !idc }

@@ -56,6 +56,8 @@ match {
     r"(?i)end" => "END",
     r"(?i)shortest" => "SHORTEST",
     r"(?i)wshortest" => "WSHORTEST",
+    r"(?i)trail" => "TRAIL",
+    r"(?i)acyclic" => "ACYCLIC",
 } else {
     r"[A-Za-z_][A-Za-z0-9_]*" => "identifier",
     r"`([^`]|``)*`" => "quoted name",
@@ -180,6 +182,8 @@ Walk: Walk = {
     "ALL" "SHORTEST" => Walk::AllShortest,
     "WSHORTEST" "(" <Symbol> ")" => Walk::WShortest(<>),
     "ALL" "WSHORTEST" "(" <Symbol> ")" => Walk::AllWShortest(<>),
+    "TRAIL" => Walk::Trail,
+    "ACYCLIC" => Walk::Acyclic,
 };
 
 Bounds: (Option<u64>, Option<u64>) = {
@@ -317,5 +321,5 @@ Keyword: &'input str = {
     "MATCH", "OPTIONAL", "WHERE", "WITH", "RETURN", "ORDER", "BY", "SKIP", "LIMIT", "UNWIND", "AS", "CALL",
     "YIELD", "UNION", "ALL", "DISTINCT", "ASC", "ASCENDING", "DESC", "DESCENDING", "AND", "OR", "XOR", "NOT",
     "IN", "STARTS", "ENDS", "CONTAINS", "IS", "NULL", "TRUE", "FALSE", "CASE", "WHEN", "THEN", "ELSE", "END",
-    "SHORTEST", "WSHORTEST",
+    "SHORTEST", "WSHORTEST", "TRAIL", "ACYCLIC",
 };
