@@ -1,0 +1,321 @@
+// Candidate 2: an LR(1) grammar for lalrpop, with lalrpop's own lexer. Conflicts are reported at
+// build time. Actions build the shared AST; fallible actions (`=>?`) reject what the grammar
+// over-accepts (calls on non-names, `shortestPath` spelled otherwise).
+
+use crate::ast::*;
+use crate::lalr::{Fail, call, int, pattern_kind, rel, unescape, unquote};
+use lalrpop_util::ParseError;
+
+grammar;
+
+extern {
+    type Error = Fail;
+}
+
+match {
+    // Whitespace and comments.
+    r"\s*" => { },
+    r"//[^\n\r]*[\n\r]*" => { },
+    r"/\*([^*]|\*+[^*/])*\*+/" => { },
+    r"(?i)match" => "MATCH",
+    r"(?i)optional" => "OPTIONAL",
+    r"(?i)where" => "WHERE",
+    r"(?i)with" => "WITH",
+    r"(?i)return" => "RETURN",
+    r"(?i)order" => "ORDER",
+    r"(?i)by" => "BY",
+    r"(?i)skip" => "SKIP",
+    r"(?i)limit" => "LIMIT",
+    r"(?i)unwind" => "UNWIND",
+    r"(?i)as" => "AS",
+    r"(?i)call" => "CALL",
+    r"(?i)yield" => "YIELD",
+    r"(?i)union" => "UNION",
+    r"(?i)all" => "ALL",
+    r"(?i)distinct" => "DISTINCT",
+    r"(?i)asc" => "ASC",
+    r"(?i)ascending" => "ASCENDING",
+    r"(?i)desc" => "DESC",
+    r"(?i)descending" => "DESCENDING",
+    r"(?i)and" => "AND",
+    r"(?i)or" => "OR",
+    r"(?i)xor" => "XOR",
+    r"(?i)not" => "NOT",
+    r"(?i)in" => "IN",
+    r"(?i)starts" => "STARTS",
+    r"(?i)ends" => "ENDS",
+    r"(?i)contains" => "CONTAINS",
+    r"(?i)is" => "IS",
+    r"(?i)null" => "NULL",
+    r"(?i)true" => "TRUE",
+    r"(?i)false" => "FALSE",
+    r"(?i)case" => "CASE",
+    r"(?i)when" => "WHEN",
+    r"(?i)then" => "THEN",
+    r"(?i)else" => "ELSE",
+    r"(?i)end" => "END",
+    r"(?i)shortest" => "SHORTEST",
+    r"(?i)wshortest" => "WSHORTEST",
+} else {
+    r"[A-Za-z_][A-Za-z0-9_]*" => "identifier",
+    r"`([^`]|``)*`" => "quoted name",
+    r"[0-9]+" => "integer",
+    r"[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+" => "float",
+    r#""(\\.|[^"\\])*""# => "double-quoted string",
+    r#"'(\\.|[^'\\])*'"# => "single-quoted string",
+    r"\$[A-Za-z0-9_]+" => "parameter",
+    _
+}
+
+Comma<T>: Vec<T> = {
+    <mut v:(<T> ",")*> <e:T> => { v.push(e); v }
+};
+
+pub Query: Query = {
+    <first:Single> <rest:(<Union> <Single>)*> ";"? => {
+        let mut parts = vec![first];
+        let mut all = Vec::new();
+        for (a, s) in rest {
+            all.push(a);
+            parts.push(s);
+        }
+        Query { parts, all }
+    }
+};
+
+Union: bool = {
+    "UNION" => false,
+    "UNION" "ALL" => true,
+};
+
+Single: Vec<Clause> = Clause+;
+
+Clause: Clause = {
+    <o:"OPTIONAL"?> "MATCH" <patterns:Comma<Pattern>> <filter:Where?> =>
+        Clause::Match { optional: o.is_some(), patterns, filter },
+    "UNWIND" <expr:Expr> "AS" <alias:Var> => Clause::Unwind { expr, alias },
+    "CALL" <procedure:Dotted> "(" <args:Comma<Expr>?> ")" <y:Yield?> => {
+        let (yields, filter) = y.unwrap_or_default();
+        Clause::Call { procedure, args: args.unwrap_or_default(), yields, filter }
+    },
+    "WITH" <projection:Projection> <filter:Where?> => Clause::With { projection, filter },
+    "RETURN" <p:Projection> => Clause::Return(p),
+};
+
+Where: Expr = "WHERE" <Expr>;
+
+Yield: (Vec<(String, Option<String>)>, Option<Expr>) =
+    "YIELD" <items:Comma<YieldItem>> <filter:Where?> => (items, filter);
+
+YieldItem: (String, Option<String>) = <n:Var> <a:("AS" <Var>)?> => (n, a);
+
+Dotted: Vec<String> = {
+    <s:Symbol> => vec![s],
+    <mut v:Dotted> "." <s:Symbol> => { v.push(s); v },
+};
+
+Projection: Projection = {
+    <d:"DISTINCT"?> <items:Items> <order:Order?> <skip:("SKIP" <Expr>)?> <limit:("LIMIT" <Expr>)?> =>
+        Projection { distinct: d.is_some(), items, order: order.unwrap_or_default(), skip, limit },
+};
+
+Items: Option<Vec<(Expr, Option<String>)>> = {
+    "*" => None,
+    <Comma<Item>> => Some(<>),
+};
+
+Item: (Expr, Option<String>) = <e:Expr> <a:("AS" <Var>)?> => (e, a);
+
+Order: Vec<(Expr, bool)> = "ORDER" "BY" <Comma<SortItem>>;
+
+SortItem: (Expr, bool) = {
+    <Expr> => (<>, false),
+    <Expr> "ASC" => (<>, false),
+    <Expr> "ASCENDING" => (<>, false),
+    <Expr> "DESC" => (<>, true),
+    <Expr> "DESCENDING" => (<>, true),
+};
+
+// --- patterns --------------------------------------------------------------------------------
+
+Pattern: Pattern = {
+    <var:(<Var> "=")?> <e:Element> => Pattern { var, kind: PathKind::Plain, start: e.0, hops: e.1 },
+    <var:(<Var> "=")?> <l:@L> <f:"identifier"> <r:@R> "(" <e:Element> ")" =>? Ok(Pattern {
+        var,
+        kind: pattern_kind(f, l, r)?,
+        start: e.0,
+        hops: e.1,
+    }),
+};
+
+Element: (Node, Vec<(Rel, Node)>) = <n:Node> <hops:(<Rel> <Node>)*> => (n, hops);
+
+Node: Node = "(" <var:Var?> <labels:(":" <Symbol>)*> <props:Props?> ")" => Node { var, labels, props };
+
+Props: Expr = {
+    MapLit,
+    <p:"parameter"> => Expr::Param(p[1..].to_string()),
+};
+
+Rel: Rel = {
+    "<-" <d:Detail?> "-" => rel(d, Dir::Left),
+    "-" <d:Detail?> "->" => rel(d, Dir::Right),
+    "-" <d:Detail?> "-" => rel(d, Dir::Both),
+};
+
+Detail: Rel = "[" <var:Var?> <types:Types?> <range:VarLen?> <props:Props?> "]" =>
+    Rel { var, types: types.unwrap_or_default(), dir: Dir::Both, range, props };
+
+Types: Vec<String> = {
+    ":" <s:Symbol> => vec![s],
+    <mut v:Types> "|" ":"? <s:Symbol> => { v.push(s); v },
+};
+
+VarLen: VarLen = "*" <walk:Walk> <b:Bounds> <filter:Filter?> =>
+    VarLen { walk, min: b.0, max: b.1, filter };
+
+Walk: Walk = {
+    => Walk::Any,
+    "SHORTEST" => Walk::Shortest,
+    "ALL" "SHORTEST" => Walk::AllShortest,
+    "WSHORTEST" "(" <Symbol> ")" => Walk::WShortest(<>),
+    "ALL" "WSHORTEST" "(" <Symbol> ")" => Walk::AllWShortest(<>),
+};
+
+Bounds: (Option<u64>, Option<u64>) = {
+    => (None, None),
+    <a:UInt> => (Some(a), Some(a)),
+    <a:UInt> ".." => (Some(a), None),
+    ".." <b:UInt> => (None, Some(b)),
+    <a:UInt> ".." <l:@L> <b:UInt> <r:@R> =>? if a > b {
+        Err(ParseError::User { error: Fail::new(l, r, &format!("invalid range: the lower bound {a} is above the upper bound {b}")) })
+    } else {
+        Ok((Some(a), Some(b)))
+    },
+};
+
+Filter: (String, String, Box<Expr>) = "(" <r:Var> "," <n:Var> "|" "WHERE" <e:Expr> ")" => (r, n, Box::new(e));
+
+UInt: u64 = <l:@L> <s:"integer"> <r:@R> =>? s.parse().map_err(|_| ParseError::User { error: Fail::new(l, r, "integer is too large") });
+
+// --- expressions -----------------------------------------------------------------------------
+
+Expr: Expr = Or;
+
+Or: Expr = {
+    <l:Or> "OR" <r:Xor> => Expr::bin(Op::Or, l, r),
+    Xor,
+};
+
+Xor: Expr = {
+    <l:Xor> "XOR" <r:And> => Expr::bin(Op::Xor, l, r),
+    And,
+};
+
+And: Expr = {
+    <l:And> "AND" <r:Not> => Expr::bin(Op::And, l, r),
+    Not,
+};
+
+Not: Expr = {
+    "NOT" <Not> => Expr::un(Op::Not, <>),
+    Comparison,
+};
+
+Comparison: Expr = {
+    <l:Predicate> <op:CompOp> <r:Predicate> => Expr::bin(op, l, r),
+    Predicate,
+};
+
+CompOp: Op = {
+    "=" => Op::Eq,
+    "<>" => Op::Ne,
+    "<" => Op::Lt,
+    "<=" => Op::Le,
+    ">" => Op::Gt,
+    ">=" => Op::Ge,
+};
+
+Predicate: Expr = {
+    <l:Predicate> "IN" <r:Additive> => Expr::bin(Op::In, l, r),
+    <l:Predicate> "STARTS" "WITH" <r:Additive> => Expr::bin(Op::StartsWith, l, r),
+    <l:Predicate> "ENDS" "WITH" <r:Additive> => Expr::bin(Op::EndsWith, l, r),
+    <l:Predicate> "CONTAINS" <r:Additive> => Expr::bin(Op::Contains, l, r),
+    <l:Predicate> "IS" "NULL" => Expr::IsNull(Box::new(l), false),
+    <l:Predicate> "IS" "NOT" "NULL" => Expr::IsNull(Box::new(l), true),
+    Additive,
+};
+
+Additive: Expr = {
+    <l:Additive> "+" <r:Multiplicative> => Expr::bin(Op::Add, l, r),
+    <l:Additive> "-" <r:Multiplicative> => Expr::bin(Op::Sub, l, r),
+    Multiplicative,
+};
+
+Multiplicative: Expr = {
+    <l:Multiplicative> "*" <r:Power> => Expr::bin(Op::Mul, l, r),
+    <l:Multiplicative> "/" <r:Power> => Expr::bin(Op::Div, l, r),
+    <l:Multiplicative> "%" <r:Power> => Expr::bin(Op::Mod, l, r),
+    Power,
+};
+
+Power: Expr = {
+    <l:Power> "^" <r:Unary> => Expr::bin(Op::Pow, l, r),
+    Unary,
+};
+
+Unary: Expr = {
+    "-" <Unary> => Expr::un(Op::Neg, <>),
+    "+" <Unary> => Expr::un(Op::Pos, <>),
+    Postfix,
+};
+
+Postfix: Expr = {
+    <e:Postfix> "." <k:Symbol> => Expr::Prop(Box::new(e), k),
+    <e:Postfix> "[" <i:Expr> "]" => Expr::Index(Box::new(e), Box::new(i)),
+    <e:Postfix> "[" <a:Expr?> ".." <b:Expr?> "]" => Expr::Slice(Box::new(e), a.map(Box::new), b.map(Box::new)),
+    <l:@L> <f:Postfix> <r:@R> "(" <d:"DISTINCT"?> <args:Comma<Expr>?> ")" =>? call(f, d.is_some(), args.unwrap_or_default(), l, r),
+    <l:@L> <f:Postfix> <r:@R> "(" "*" ")" =>? call(f, false, vec![Expr::CountStar], l, r),
+    Atom,
+};
+
+Atom: Expr = {
+    <l:@L> <s:"integer"> <r:@R> =>? int(s, l, r),
+    <s:"float"> => Expr::Float(s.parse().unwrap()),
+    <l:@L> <s:"double-quoted string"> <r:@R> =>? unescape(s, l, r),
+    <l:@L> <s:"single-quoted string"> <r:@R> =>? unescape(s, l, r),
+    <p:"parameter"> => Expr::Param(p[1..].to_string()),
+    "TRUE" => Expr::Bool(true),
+    "FALSE" => Expr::Bool(false),
+    "NULL" => Expr::Null,
+    <v:Var> => Expr::Var(v),
+    "(" <Expr> ")",
+    "[" <xs:Comma<Expr>?> "]" => Expr::List(xs.unwrap_or_default()),
+    MapLit,
+    "CASE" <subject:Expr?> <whens:When+> <otherwise:("ELSE" <Expr>)?> "END" =>
+        Expr::Case { subject: subject.map(Box::new), whens, otherwise: otherwise.map(Box::new) },
+};
+
+When: (Expr, Expr) = "WHEN" <Expr> "THEN" <Expr>;
+
+MapLit: Expr = "{" <kvs:Comma<(<Symbol> ":" <Expr>)>?> "}" => Expr::Map(kvs.unwrap_or_default());
+
+// --- names -----------------------------------------------------------------------------------
+
+Var: String = {
+    <s:"identifier"> => s.to_string(),
+    <s:"quoted name"> => unquote(s),
+};
+
+// Labels, types, keys, and name parts may be keywords.
+Symbol: String = {
+    Var,
+    <s:Keyword> => s.to_string(),
+};
+
+Keyword: &'input str = {
+    "MATCH", "OPTIONAL", "WHERE", "WITH", "RETURN", "ORDER", "BY", "SKIP", "LIMIT", "UNWIND", "AS", "CALL",
+    "YIELD", "UNION", "ALL", "DISTINCT", "ASC", "ASCENDING", "DESC", "DESCENDING", "AND", "OR", "XOR", "NOT",
+    "IN", "STARTS", "ENDS", "CONTAINS", "IS", "NULL", "TRUE", "FALSE", "CASE", "WHEN", "THEN", "ELSE", "END",
+    "SHORTEST", "WSHORTEST",
+};
