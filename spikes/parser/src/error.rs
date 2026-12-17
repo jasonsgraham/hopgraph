@@ -43,7 +43,12 @@ impl ParseError {
             .lines()
             .next()
             .map_or(1, |s| s.chars().count().max(1));
-        let mut out = format!("error: {}\n --> {line}:{col}\n  | {text}\n  | {}{}", self.message, " ".repeat(col - 1), "^".repeat(width));
+        let mut out = format!(
+            "error: {}\n --> {line}:{col}\n  | {text}\n  | {}{}",
+            self.message,
+            " ".repeat(col - 1),
+            "^".repeat(width)
+        );
         if let Some(h) = &self.help {
             let _ = write!(out, "\n  = help: {h}");
         }
@@ -53,9 +58,47 @@ impl ParseError {
 
 /// Clause keywords and every other reserved word, for nearest-name hints.
 pub const KEYWORDS: &[&str] = &[
-    "MATCH", "OPTIONAL", "WHERE", "WITH", "RETURN", "ORDER", "BY", "SKIP", "LIMIT", "UNWIND", "AS", "CALL", "YIELD",
-    "UNION", "ALL", "DISTINCT", "ASC", "ASCENDING", "DESC", "DESCENDING", "AND", "OR", "XOR", "NOT", "IN", "STARTS",
-    "ENDS", "CONTAINS", "IS", "NULL", "TRUE", "FALSE", "CASE", "WHEN", "THEN", "ELSE", "END", "SHORTEST", "WSHORTEST",
+    "MATCH",
+    "OPTIONAL",
+    "WHERE",
+    "WITH",
+    "RETURN",
+    "ORDER",
+    "BY",
+    "SKIP",
+    "LIMIT",
+    "UNWIND",
+    "AS",
+    "CALL",
+    "YIELD",
+    "UNION",
+    "ALL",
+    "DISTINCT",
+    "ASC",
+    "ASCENDING",
+    "DESC",
+    "DESCENDING",
+    "AND",
+    "OR",
+    "XOR",
+    "NOT",
+    "IN",
+    "STARTS",
+    "ENDS",
+    "CONTAINS",
+    "IS",
+    "NULL",
+    "TRUE",
+    "FALSE",
+    "CASE",
+    "WHEN",
+    "THEN",
+    "ELSE",
+    "END",
+    "SHORTEST",
+    "WSHORTEST",
+    "TRAIL",
+    "ACYCLIC",
 ];
 
 pub const CLAUSE_KEYWORDS: &[&str] = &["MATCH", "OPTIONAL", "WITH", "RETURN", "UNWIND", "CALL"];

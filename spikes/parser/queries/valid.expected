@@ -79,6 +79,12 @@
 //== kuzu inline filter with placeholder
 (match (path (node a) (rel -> e :KNOWS (shortest 1 4 (filter r _ (< (. r weight) 10)))) (node b)))
 (return all e)
+//== kuzu trail
+(match (path (node a) (rel -> e :KNOWS (trail 2 3)) (node b)))
+(return all e)
+//== kuzu acyclic
+(match (path (node a) (rel -- e (acyclic 1 3)) (node b)))
+(return all e)
 //== shortestPath function
 (match (shortest-path p = (node a :Person) (rel -- _ :KNOWS (walk _ _)) (node b :Person)))
 (return all p)

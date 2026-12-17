@@ -18,15 +18,23 @@ fn main() -> ExitCode {
     let cands = candidates();
     match args.first().map(String::as_str) {
         Some("parse") => {
-            let Some((_, parse)) = cands.iter().find(|(n, _)| Some(*n) == args.get(1).map(String::as_str)) else {
-                eprintln!("parse: expected one of {:?}", cands.iter().map(|c| c.0).collect::<Vec<_>>());
+            let Some((_, parse)) = cands
+                .iter()
+                .find(|(n, _)| Some(*n) == args.get(1).map(String::as_str))
+            else {
+                eprintln!(
+                    "parse: expected one of {:?}",
+                    cands.iter().map(|c| c.0).collect::<Vec<_>>()
+                );
                 return ExitCode::from(2);
             };
             let mut src = String::new();
             match args.get(2) {
                 Some(f) => src = std::fs::read_to_string(f).expect("read query file"),
                 None => {
-                    std::io::stdin().read_to_string(&mut src).expect("read stdin");
+                    std::io::stdin()
+                        .read_to_string(&mut src)
+                        .expect("read stdin");
                 }
             }
             match parse(&src) {
@@ -41,7 +49,14 @@ fn main() -> ExitCode {
             let (_, parse) = cands[0];
             for c in cases(VALID) {
                 println!("//== {}", c.title);
-                print!("{}", parse(&c.text).unwrap_or_else(|e| panic!("{}:\n{}", c.title, e.render(&c.text))));
+                print!(
+                    "{}",
+                    parse(&c.text).unwrap_or_else(|e| panic!(
+                        "{}:\n{}",
+                        c.title,
+                        e.render(&c.text)
+                    ))
+                );
             }
         }
         Some("errors") => {
@@ -60,7 +75,11 @@ fn main() -> ExitCode {
             }
         }
         Some("bench") => {
-            let iters: usize = args.iter().position(|a| a == "--iters").and_then(|i| args.get(i + 1)?.parse().ok()).unwrap_or(2000);
+            let iters: usize = args
+                .iter()
+                .position(|a| a == "--iters")
+                .and_then(|i| args.get(i + 1)?.parse().ok())
+                .unwrap_or(2000);
             let qs: Vec<String> = cases(VALID).into_iter().map(|c| c.text).collect();
             let bytes: usize = qs.iter().map(String::len).sum();
             for (name, parse) in &cands {
@@ -75,7 +94,11 @@ fn main() -> ExitCode {
                 }
                 let s = t.elapsed().as_secs_f64();
                 let n = (iters * qs.len()) as f64;
-                println!("{name:8} {:>9.2} µs/query {:>8.1} MB/s", s / n * 1e6, (iters * bytes) as f64 / s / 1e6);
+                println!(
+                    "{name:8} {:>9.2} µs/query {:>8.1} MB/s",
+                    s / n * 1e6,
+                    (iters * bytes) as f64 / s / 1e6
+                );
             }
         }
         _ => {

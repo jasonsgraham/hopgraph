@@ -25,12 +25,24 @@ fn convert(e: pest::error::Error<Rule>) -> ParseError {
         InputLocation::Span((a, b)) => (a, b),
     };
     let message = match &e.variant {
-        ErrorVariant::ParsingError { positives, negatives } => {
-            let names = |rs: &[Rule]| rs.iter().map(|r| format!("{r:?}")).collect::<Vec<_>>().join(", ");
+        ErrorVariant::ParsingError {
+            positives,
+            negatives,
+        } => {
+            let names = |rs: &[Rule]| {
+                rs.iter()
+                    .map(|r| format!("{r:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
             match (positives.is_empty(), negatives.is_empty()) {
                 (false, true) => format!("expected {}", names(positives)),
                 (true, false) => format!("unexpected {}", names(negatives)),
-                (false, false) => format!("unexpected {}; expected {}", names(negatives), names(positives)),
+                (false, false) => format!(
+                    "unexpected {}; expected {}",
+                    names(negatives),
+                    names(positives)
+                ),
                 (true, true) => "unknown parsing error".to_string(),
             }
         }
@@ -70,7 +82,11 @@ fn clause(p: Pair<'_, Rule>) -> R<Clause> {
                     _ => {}
                 }
             }
-            Clause::Match { optional, patterns, filter }
+            Clause::Match {
+                optional,
+                patterns,
+                filter,
+            }
         }
         Rule::unwind => {
             let expr = expr(it.nth(1).unwrap())?;
@@ -90,7 +106,8 @@ fn clause(p: Pair<'_, Rule>) -> R<Clause> {
                         for y in x.into_inner() {
                             match y.as_rule() {
                                 Rule::yield_item => {
-                                    let mut v = y.into_inner().filter(|v| v.as_rule() == Rule::variable);
+                                    let mut v =
+                                        y.into_inner().filter(|v| v.as_rule() == Rule::variable);
                                     let n = name(&v.next().unwrap());
                                     yields.push((n, v.next().map(|a| name(&a))));
                                 }
@@ -102,7 +119,12 @@ fn clause(p: Pair<'_, Rule>) -> R<Clause> {
                     _ => {}
                 }
             }
-            Clause::Call { procedure, args, yields, filter }
+            Clause::Call {
+                procedure,
+                args,
+                yields,
+                filter,
+            }
         }
         Rule::with => {
             it.next();
@@ -141,7 +163,9 @@ fn projection(p: Pair<'_, Rule>) -> R<Projection> {
                 for s in x.into_inner().filter(|s| s.as_rule() == Rule::sort_item) {
                     let mut it = s.into_inner();
                     let e = expr(it.next().unwrap())?;
-                    let desc = it.next().is_some_and(|d| matches!(d.as_rule(), Rule::DESC | Rule::DESCENDING));
+                    let desc = it
+                        .next()
+                        .is_some_and(|d| matches!(d.as_rule(), Rule::DESC | Rule::DESCENDING));
                     out.order.push((e, desc));
                 }
             }
@@ -156,7 +180,11 @@ fn projection(p: Pair<'_, Rule>) -> R<Projection> {
 /// The name of a `variable` or `symbol` token, with backtick quoting removed.
 fn name(p: &Pair<'_, Rule>) -> String {
     let s = p.as_str();
-    if s.starts_with('`') { s[1..s.len() - 1].replace("``", "`") } else { s.to_string() }
+    if s.starts_with('`') {
+        s[1..s.len() - 1].replace("``", "`")
+    } else {
+        s.to_string()
+    }
 }
 
 fn pattern(p: Pair<'_, Rule>) -> R<Pattern> {
@@ -171,9 +199,18 @@ fn pattern(p: Pair<'_, Rule>) -> R<Pattern> {
             Rule::all_shortest_paths => PathKind::AllShortest,
             _ => PathKind::Plain,
         };
-        let el = if kind == PathKind::Plain { x } else { x.into_inner().next().unwrap() };
+        let el = if kind == PathKind::Plain {
+            x
+        } else {
+            x.into_inner().next().unwrap()
+        };
         let (start, hops) = element(el)?;
-        return Ok(Pattern { var, kind, start, hops });
+        return Ok(Pattern {
+            var,
+            kind,
+            start,
+            hops,
+        });
     }
     unreachable!("a pattern has an element")
 }
@@ -223,7 +260,9 @@ fn rel(p: Pair<'_, Rule>) -> R<Rel> {
         range: None,
         props: None,
     };
-    let Some(detail) = x.into_inner().next() else { return Ok(r) };
+    let Some(detail) = x.into_inner().next() else {
+        return Ok(r);
+    };
     for d in detail.into_inner() {
         match d.as_rule() {
             Rule::variable => r.var = Some(name(&d)),
@@ -237,7 +276,9 @@ fn rel(p: Pair<'_, Rule>) -> R<Rel> {
 }
 
 fn uint(p: &Pair<'_, Rule>) -> R<u64> {
-    p.as_str().parse().map_err(|_| custom(p, "integer is too large"))
+    p.as_str()
+        .parse()
+        .map_err(|_| custom(p, "integer is too large"))
 }
 
 fn var_len(p: Pair<'_, Rule>) -> R<VarLen> {
@@ -251,22 +292,32 @@ fn var_len(p: Pair<'_, Rule>) -> R<VarLen> {
         match x.as_rule() {
             Rule::walk => {
                 let w = x.into_inner().next().unwrap();
-                let weight = || w.clone().into_inner().find(|s| s.as_rule() == Rule::symbol).map(|s| name(&s));
+                let weight = || {
+                    w.clone()
+                        .into_inner()
+                        .find(|s| s.as_rule() == Rule::symbol)
+                        .map(|s| name(&s))
+                };
                 v.walk = match w.as_rule() {
                     Rule::shortest => Walk::Shortest,
                     Rule::all_shortest => Walk::AllShortest,
                     Rule::wshortest => Walk::WShortest(weight().unwrap()),
+                    Rule::trail => Walk::Trail,
+                    Rule::acyclic => Walk::Acyclic,
                     _ => Walk::AllWShortest(weight().unwrap()),
                 };
             }
             Rule::bounds => {
                 let b = x.into_inner().next().unwrap();
                 let rule = b.as_rule();
-                let last = b.clone().into_inner().last().unwrap();
+                let last = b.clone().into_inner().next_back().unwrap();
                 let ns: Vec<u64> = b.into_inner().map(|u| uint(&u)).collect::<R<_>>()?;
                 (v.min, v.max) = match rule {
                     Rule::range_both if ns[0] > ns[1] => {
-                        let m = format!("invalid range: the lower bound {} is above the upper bound {}", ns[0], ns[1]);
+                        let m = format!(
+                            "invalid range: the lower bound {} is above the upper bound {}",
+                            ns[0], ns[1]
+                        );
                         return Err(custom(&last, &m));
                     }
                     Rule::range_both => (Some(ns[0]), Some(ns[1])),
@@ -276,7 +327,9 @@ fn var_len(p: Pair<'_, Rule>) -> R<VarLen> {
                 };
             }
             Rule::var_filter => {
-                let mut it = x.into_inner().filter(|y| matches!(y.as_rule(), Rule::variable | Rule::expr));
+                let mut it = x
+                    .into_inner()
+                    .filter(|y| matches!(y.as_rule(), Rule::variable | Rule::expr));
                 let r = name(&it.next().unwrap());
                 let n = name(&it.next().unwrap());
                 v.filter = Some((r, n, Box::new(expr(it.next().unwrap())?)));
@@ -292,7 +345,12 @@ fn var_len(p: Pair<'_, Rule>) -> R<VarLen> {
 fn expr(p: Pair<'_, Rule>) -> R<Expr> {
     match p.as_rule() {
         Rule::expr => expr(p.into_inner().next().unwrap()),
-        Rule::or_expr | Rule::xor_expr | Rule::and_expr | Rule::additive | Rule::multiplicative | Rule::power => {
+        Rule::or_expr
+        | Rule::xor_expr
+        | Rule::and_expr
+        | Rule::additive
+        | Rule::multiplicative
+        | Rule::power => {
             let mut it = p.into_inner();
             let mut l = expr(it.next().unwrap())?;
             while let Some(op) = it.next() {
@@ -373,7 +431,10 @@ fn expr(p: Pair<'_, Rule>) -> R<Expr> {
                     inner = Some(expr(x)?);
                 }
             }
-            Ok(signs.into_iter().rev().fold(inner.unwrap(), |e, s| Expr::un(s, e)))
+            Ok(signs
+                .into_iter()
+                .rev()
+                .fold(inner.unwrap(), |e, s| Expr::un(s, e)))
         }
         Rule::postfix => {
             let mut it = p.into_inner();
@@ -381,12 +442,18 @@ fn expr(p: Pair<'_, Rule>) -> R<Expr> {
             for x in it {
                 e = match x.as_rule() {
                     Rule::prop => Expr::Prop(Box::new(e), name(&x.into_inner().next().unwrap())),
-                    Rule::index => Expr::Index(Box::new(e), Box::new(expr(x.into_inner().next().unwrap())?)),
+                    Rule::index => {
+                        Expr::Index(Box::new(e), Box::new(expr(x.into_inner().next().unwrap())?))
+                    }
                     _ => {
                         let (mut lo, mut hi) = (None, None);
                         for b in x.into_inner() {
                             let v = Some(Box::new(expr(b.clone().into_inner().next().unwrap())?));
-                            if b.as_rule() == Rule::slice_lo { lo = v } else { hi = v }
+                            if b.as_rule() == Rule::slice_lo {
+                                lo = v
+                            } else {
+                                hi = v
+                            }
                         }
                         Expr::Slice(Box::new(e), lo, hi)
                     }
@@ -401,7 +468,12 @@ fn expr(p: Pair<'_, Rule>) -> R<Expr> {
 fn atom(p: Pair<'_, Rule>) -> R<Expr> {
     Ok(match p.as_rule() {
         Rule::float => Expr::Float(p.as_str().parse().unwrap()),
-        Rule::integer => Expr::Int(p.as_str().parse().map_err(|_| custom(&p, "integer is too large: it doesn't fit in a signed 64-bit integer"))?),
+        Rule::integer => Expr::Int(p.as_str().parse().map_err(|_| {
+            custom(
+                &p,
+                "integer is too large: it doesn't fit in a signed 64-bit integer",
+            )
+        })?),
         Rule::string => Expr::Str(unescape(p.into_inner().next().unwrap().as_str())),
         Rule::parameter => Expr::Param(p.as_str()[1..].to_string()),
         Rule::true_lit => Expr::Bool(true),
@@ -431,7 +503,11 @@ fn atom(p: Pair<'_, Rule>) -> R<Expr> {
                     args.push(expr(x)?);
                 }
             }
-            Expr::Call { name: name_, distinct, args }
+            Expr::Call {
+                name: name_,
+                distinct,
+                args,
+            }
         }
         Rule::case_expr => {
             let (mut subject, mut whens, mut otherwise) = (None, Vec::new(), None);
@@ -443,11 +519,17 @@ fn atom(p: Pair<'_, Rule>) -> R<Expr> {
                         let w = expr(it.next().unwrap())?;
                         whens.push((w, expr(it.next().unwrap())?));
                     }
-                    Rule::else_clause => otherwise = Some(Box::new(expr(x.into_inner().nth(1).unwrap())?)),
+                    Rule::else_clause => {
+                        otherwise = Some(Box::new(expr(x.into_inner().nth(1).unwrap())?))
+                    }
                     _ => {}
                 }
             }
-            Expr::Case { subject, whens, otherwise }
+            Expr::Case {
+                subject,
+                whens,
+                otherwise,
+            }
         }
         _ => return expr(p),
     })

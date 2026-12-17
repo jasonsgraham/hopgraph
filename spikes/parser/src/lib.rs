@@ -14,16 +14,21 @@ mod tests;
 use ast::Query;
 use error::ParseError;
 
+/// A candidate parser.
+pub type Parse = fn(&str) -> Result<Query, ParseError>;
+
 /// The candidates compiled into this build.
-pub fn candidates() -> Vec<(&'static str, fn(&str) -> Result<Query, ParseError>)> {
-    let mut v: Vec<(&'static str, fn(&str) -> Result<Query, ParseError>)> = Vec::new();
-    #[cfg(feature = "rd")]
-    v.push(("rd", rd::parse));
-    #[cfg(feature = "lalr")]
-    v.push(("lalrpop", lalr::parse));
-    #[cfg(feature = "pest")]
-    v.push(("pest", peg::parse));
-    v
+pub fn candidates() -> Vec<(&'static str, Parse)> {
+    [
+        #[cfg(feature = "rd")]
+        ("rd", rd::parse as Parse),
+        #[cfg(feature = "lalr")]
+        ("lalrpop", lalr::parse as Parse),
+        #[cfg(feature = "pest")]
+        ("pest", peg::parse as Parse),
+    ]
+    .into_iter()
+    .collect()
 }
 
 /// One query of a query file: its title and text. Files separate queries with `//== title` lines;
