@@ -1,0 +1,27 @@
+{
+  "name": "@hopgraph/renderer-spike",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "M0-23 spike: sigma.js vs. cosmos.gl at the explorer's element budget",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@cosmos.gl/graph": "3.6.2",
+    "graphology": "0.26.0",
+    "graphology-layout-forceatlas2": "0.10.1",
+    "sigma": "4.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "puppeteer-core": "25.19.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}
