@@ -1,0 +1,164 @@
+{
+  "baseline": {
+    "files": [
+      "assets/baseline-DyvjHgwj.js",
+      "assets/harness-DmVfWQO5.js"
+    ],
+    "gzip_bytes": 1942,
+    "raw_bytes": 3755,
+    "packages": {}
+  },
+  "sigma": {
+    "files": [
+      "assets/sigma-DEQqAFsZ.js",
+      "assets/rolldown-runtime-Dl_DZoUm.js",
+      "assets/harness-DmVfWQO5.js"
+    ],
+    "gzip_bytes": 114993,
+    "raw_bytes": 462948,
+    "packages": {
+      "events": {
+        "version": "3.3.0",
+        "license": "MIT"
+      },
+      "graphology": {
+        "version": "0.26.0",
+        "license": "MIT"
+      },
+      "graphology-layout-forceatlas2": {
+        "version": "0.10.1",
+        "license": "MIT"
+      },
+      "graphology-utils": {
+        "version": "2.5.2",
+        "license": "MIT"
+      },
+      "sigma": {
+        "version": "4.1.2",
+        "license": "MIT"
+      }
+    },
+    "net_gzip_bytes": 113051,
+    "net_raw_bytes": 459193,
+    "share_of_budget": 0.053906917572021484
+  },
+  "cosmos": {
+    "files": [
+      "assets/cosmos-DcEVGv3r.js",
+      "assets/rolldown-runtime-Dl_DZoUm.js",
+      "assets/harness-DmVfWQO5.js",
+      "assets/webgl-device-9Zg2dM3t.js"
+    ],
+    "gzip_bytes": 218849,
+    "raw_bytes": 820570,
+    "packages": {
+      "d3-selection": {
+        "version": "3.0.1",
+        "license": "ISC"
+      },
+      "d3-dispatch": {
+        "version": "3.0.2",
+        "license": "ISC"
+      },
+      "d3-timer": {
+        "version": "3.0.2",
+        "license": "ISC"
+      },
+      "d3-color": {
+        "version": "3.1.1",
+        "license": "ISC"
+      },
+      "d3-interpolate": {
+        "version": "3.0.2",
+        "license": "ISC"
+      },
+      "d3-ease": {
+        "version": "3.0.2",
+        "license": "BSD-3-Clause"
+      },
+      "d3-transition": {
+        "version": "3.0.2",
+        "license": "ISC"
+      },
+      "d3-drag": {
+        "version": "3.0.1",
+        "license": "ISC"
+      },
+      "d3-zoom": {
+        "version": "3.0.1",
+        "license": "ISC"
+      },
+      "dompurify": {
+        "version": "3.5.1",
+        "license": "(MPL-2.0 OR Apache-2.0)"
+      },
+      "gl-matrix": {
+        "version": "3.4.4",
+        "license": "MIT"
+      },
+      "seedrandom": {
+        "version": "3.0.5",
+        "license": "MIT"
+      },
+      "random": {
+        "version": "4.1.0",
+        "license": "MIT"
+      },
+      "gl-bench": {
+        "version": "1.0.42",
+        "license": "MIT"
+      },
+      "@probe.gl/stats": {
+        "version": "4.1.2",
+        "license": "MIT"
+      },
+      "@luma.gl/core": {
+        "version": "9.3.6",
+        "license": "MIT"
+      },
+      "@probe.gl/env": {
+        "version": "4.1.2",
+        "license": "MIT"
+      },
+      "@probe.gl/log": {
+        "version": "4.1.2",
+        "license": "MIT"
+      },
+      "@luma.gl/shadertools": {
+        "version": "9.3.6",
+        "license": "MIT"
+      },
+      "@luma.gl/engine": {
+        "version": "9.3.6",
+        "license": "MIT"
+      },
+      "@math.gl/types": {
+        "version": "4.1.1",
+        "license": "MIT"
+      },
+      "d3-array": {
+        "version": "3.2.5",
+        "license": "ISC"
+      },
+      "d3-format": {
+        "version": "3.1.3",
+        "license": "ISC"
+      },
+      "d3-scale": {
+        "version": "4.0.3",
+        "license": "ISC"
+      },
+      "@luma.gl/webgl": {
+        "version": "9.3.6",
+        "license": "MIT"
+      },
+      "@cosmos.gl/graph": {
+        "version": "3.6.2",
+        "license": "MIT"
+      }
+    },
+    "net_gzip_bytes": 216907,
+    "net_raw_bytes": 816815,
+    "share_of_budget": 0.10342931747436523
+  }
+}
