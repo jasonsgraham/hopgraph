@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs every M0-22 experiment on this machine and prints one JSON line per result, tagged with
+# its experiment. Needs the M0-20 CSR builds of twitter-2010 and com-Orkut (fixed encoding).
+#
+#   spikes/scheduler/measure DATA_DIR > results.jsonl     # DATA_DIR holds csr/<graph>/none
+set -euo pipefail
+cd "$(dirname "$0")"
+cargo build --release --locked -q
+B=target/release/scheduler-spike
+T=$1/csr/twitter-2010/none
+O=$1/csr/com-Orkut/none
+SCHEDS="static rayon-nodes rayon-split custom"
+tag() { jq -c --arg e "$1" '{experiment: $e} + .'; }
+
+# Grouped by partition so each group's lists stay in the page cache.
+for s in $SCHEDS; do
+  $B run --kernel twohop --graph "$T" --part out --rank 0 --sched "$s" --reps 5 | tag run
+  $B cancel --kernel twohop --graph "$T" --part out --rank 0 --sched "$s" --trials 30 | tag cancel
+done
+for s in $SCHEDS; do
+  $B run --kernel pagerank --graph "$T" --sched "$s" --reps 5 | tag run
+  $B cancel --kernel pagerank --graph "$T" --sched "$s" --trials 30 | tag cancel
+done
+for s in rayon-split custom; do
+  for b in 4096 16384 262144 1048576; do
+    $B run --kernel pagerank --graph "$T" --sched "$s" --budget "$b" --reps 3 | tag budget
+  done
+done
+for s in $SCHEDS; do
+  $B concurrent --graph "$T" --sched "$s" | tag concurrent
+done
+$B concurrent --graph "$T" --sched rayon-split --short-pool separate | tag concurrent
+for s in $SCHEDS; do
+  $B run --kernel tc --graph "$O" --sched "$s" --reps 3 | tag run
+  $B cancel --kernel tc --graph "$O" --sched "$s" --trials 15 | tag cancel
+done
+for s in $SCHEDS; do
+  for b in 65536 512; do
+    $B run --kernel noop --items 100000000 --sched "$s" --budget "$b" --reps 5 | tag overhead
+  done
+done
