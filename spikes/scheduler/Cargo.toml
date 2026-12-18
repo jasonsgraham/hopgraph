@@ -1,0 +1,21 @@
+[package]
+name = "scheduler-spike"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+description = "M0-22 spike: morsel scheduling (static, rayon, custom work stealing) over the M0-20 CSR builds"
+license = "Apache-2.0"
+
+# A spike: excluded from the workspace, never a dependency of crates/ (spikes/README.md).
+[workspace]
+
+[dependencies]
+memmap2 = "0.9"
+rayon = "1"
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+debug = "line-tables-only"

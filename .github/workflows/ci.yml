@@ -228,7 +228,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spike: [csr, factorized, parser]
+        spike: [csr, factorized, parser, scheduler]
         platform:
           - { name: linux-x86_64, os: ubuntu-24.04 }
           - { name: macos-arm64, os: macos-26 }
