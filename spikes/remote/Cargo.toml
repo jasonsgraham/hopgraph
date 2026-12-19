@@ -1,0 +1,48 @@
+[package]
+name = "remote-spike"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+description = "M0-25 spike: remote reads (http, S3, GCS, Azure, Hugging Face) through object_store, OpenDAL, per-provider SDKs, and a minimal client"
+license = "Apache-2.0"
+
+# A spike: excluded from the workspace, never a dependency of crates/ (spikes/README.md).
+[workspace]
+
+[features]
+default = ["objstore", "opendal", "sdk", "minimal"]
+objstore = ["dep:object_store", "dep:tokio", "dep:futures-util", "dep:url", "dep:http"]
+opendal = ["dep:opendal", "dep:tokio", "dep:url"]
+sdk = [
+  "dep:aws-config", "dep:aws-sdk-s3", "dep:google-cloud-storage", "dep:azure_storage_blob",
+  "dep:azure_core", "dep:azure_identity", "dep:google-cloud-auth", "dep:hf-hub", "dep:reqwest",
+  "dep:tokio", "dep:futures-util",
+]
+minimal = ["dep:ureq"]
+
+[dependencies]
+url = { version = "2", optional = true }
+http = { version = "1", optional = true }
+serde_json = "1"
+object_store = { version = "0.14", default-features = false, features = ["aws", "gcp", "azure", "http"], optional = true }
+opendal = { version = "0.60", features = ["services-s3", "services-gcs", "services-azblob", "services-http", "services-huggingface"], optional = true }
+aws-config = { version = "1", features = ["behavior-version-latest"], optional = true }
+aws-sdk-s3 = { version = "1", features = ["behavior-version-latest"], optional = true }
+google-cloud-storage = { version = "1", optional = true }
+azure_storage_blob = { version = "1", optional = true }
+azure_core = { version = "1", optional = true }
+azure_identity = { version = "1", optional = true }
+google-cloud-auth = { version = "1", optional = true }
+hf-hub = { version = "1", default-features = false, features = ["rustls-tls"], optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"], optional = true }
+ureq = { version = "3", optional = true }
+hmac = "0.12"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "rt-multi-thread"], optional = true }
+futures-util = { version = "0.3", default-features = false, optional = true }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"

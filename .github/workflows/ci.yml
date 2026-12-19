@@ -228,12 +228,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spike: [csr, factorized, http, parser, scheduler]
+        spike: [csr, factorized, http, parser, remote, scheduler]
         platform:
           - { name: linux-x86_64, os: ubuntu-24.04 }
           - { name: macos-arm64, os: macos-26 }
     runs-on: ${{ matrix.platform.os }}
-    timeout-minutes: 20
+    # The remote spike builds four cloud-client stacks (spikes/remote/README.md, build table).
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: spikes/${{ matrix.spike }}

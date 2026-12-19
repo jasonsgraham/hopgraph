@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Size, dependency, and build-time cost of each remote client. Prints one JSON line per build.
+#
+#   spikes/remote/measure-build > results/build-<machine>.jsonl
+#
+# Each build gets its own target directory, so its clean build time includes its dependencies;
+# each is deleted after measuring. Sizes are of the stripped release binary, against a baseline
+# built without any client (it links the shared code and the check runner).
+set -euo pipefail
+cd "$(dirname "$0")"
+now() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
+since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.2f", b - a }'; }
+cargo fetch --locked -q
+for client in none minimal objstore opendal sdk; do
+  dir=target/measure/$client
+  rm -rf "$dir"
+  args=(--release --locked --no-default-features --target-dir "$dir")
+  [ "$client" != none ] && args+=(--features "$client")
+  start=$(now)
+  cargo build -q "${args[@]}"
+  clean=$(since "$start")
+  touch src/lib.rs
+  start=$(now)
+  cargo build -q "${args[@]}"
+  edit=$(since "$start")
+  strip -o "$dir/stripped" "$dir/release/remote-spike" 2>/dev/null || strip -S -x -o "$dir/stripped" "$dir/release/remote-spike"
+  size=$(wc -c < "$dir/stripped" | tr -d ' ')
+  tree=(cargo tree --locked --no-default-features --prefix none --format '{p}')
+  [ "$client" != none ] && tree+=(--features "$client")
+  all=$("${tree[@]}" -e normal,build | awk '{print $1}' | sort -u | grep -vc '^remote-spike$' || true)
+  linked=$("${tree[@]}" -e normal,no-proc-macro | awk '{print $1}' | sort -u | grep -vc '^remote-spike$' || true)
+  c_deps=$("${tree[@]}" -e normal,build | awk '{print $1}' | sort -u | grep -E -- '-sys$|^cc$|^cmake$' | tr '\n' ' ' || true)
+  printf '{"client":"%s","stripped_bytes":%s,"crates_all":%s,"crates_linked":%s,"c_build_deps":"%s","clean_build_s":%s,"edit_build_s":%s}\n' \
+    "$client" "$size" "$all" "$linked" "$c_deps" "$clean" "$edit"
+  rm -rf "$dir"
+done
