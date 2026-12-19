@@ -15,14 +15,14 @@ All four serve the same application ([`src/app.rs`](src/app.rs)):
 
 Streamed bodies are pulled, so a slow reader slows the producer.
 
-| Server | Code | Lines | How |
+| Server | Code | Lines (after `rustfmt`) | How |
 | :--- | :--- | ---: | :--- |
-| **std** | [`src/srv_std.rs`](src/srv_std.rs) | 186 | Hand-written on `std::net` and `httparse` 1.10: a thread per connection, keep-alive, chunked responses |
-| **tiny_http** | [`src/srv_tiny.rs`](src/srv_tiny.rs) | 120 | tiny_http 0.12, with each request answered on its own thread |
-| **hyper** | [`src/srv_hyper.rs`](src/srv_hyper.rs) | 124 | hyper 1.13 with hyper-util 0.1, with no framework. A connection task per client runs on a single-threaded tokio runtime in one thread of its own |
-| **axum** | [`src/srv_axum.rs`](src/srv_axum.rs) | 117 | axum 0.8 on the same kind of runtime: the checks as middleware, `DefaultBodyLimit`, and axum's `Sse` response with `KeepAlive` |
+| **std** | [`src/srv_std.rs`](src/srv_std.rs) | 254 | Hand-written on `std::net` and `httparse` 1.10: a thread per connection, keep-alive, chunked responses |
+| **tiny_http** | [`src/srv_tiny.rs`](src/srv_tiny.rs) | 192 | tiny_http 0.12, with each request answered on its own thread |
+| **hyper** | [`src/srv_hyper.rs`](src/srv_hyper.rs) | 203 | hyper 1.13 with hyper-util 0.1, with no framework. A connection task per client runs on a single-threaded tokio runtime in one thread of its own |
+| **axum** | [`src/srv_axum.rs`](src/srv_axum.rs) | 175 | axum 0.8 on the same kind of runtime: the checks as middleware, `DefaultBodyLimit`, and axum's `Sse` response with `KeepAlive` |
 
-The application module is 277 lines and is shared, so the line counts compare only the HTTP layer.
+The application module is 319 lines and is shared, so the line counts compare only the HTTP layer.
 
 ## Method
 
@@ -122,7 +122,7 @@ The application module is 277 lines and is shared, so the line counts compare on
 | :--- | :--- | :--- |
 | HTTP stack | **hyper 1 with hyper-util**, on a single-threaded tokio runtime in a dedicated thread, with a small hand-written router over the contract's roughly 25 endpoints | It is the maintained HTTP implementation, with immediate disconnect detection, two threads for any number of streams, and correct HTTP/1.1 edge cases (findings 3–5). With object_store (M0-25) it adds 405 KB and one crate (finding 1). Standalone it costs 361 KB more than a hand-written server, which buys the edge cases the hand-written one got wrong (finding 5) |
 | If M0-25 rejects object_store | **Still hyper**: +652 KB and 15 crates, against +291 KB and one crate for a hand-written server that the project would own, edge cases included | Findings 1, 5 |
-| Not chosen | **axum**: workable, but it adds 400 KB and five more crates over hyper for routing and extractors the server barely uses. Its body limit needs the same manual check, and its line count is no smaller (117 against 124). **tiny_http**: unmaintained since 2023; events need a bypass; disconnects are noticed only on the next write, 30 s late on an idle stream; two threads per connection. **Hand-written**: smallest, but it fails edge cases until they are found one by one | Findings 1–5 |
+| Not chosen | **axum**: workable, but it adds 400 KB and five more crates over hyper for routing and extractors the server barely uses. Its body limit needs the same manual check, and it saves little code (175 lines against 203). **tiny_http**: unmaintained since 2023; events need a bypass; disconnects are noticed only on the next write, 30 s late on an idle stream; two threads per connection. **Hand-written**: smallest, but it fails edge cases until they are found one by one | Findings 1–5 |
 
 ## Use
 
