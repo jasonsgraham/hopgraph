@@ -1,0 +1,1 @@
+When prompting the user to choose (the `ask` tool, or any question with options), always make a recommendation and give the reasons for it: mark the recommended option (preselect it in forms and label it "Recommended"), and state the evidence or tradeoff that makes it the better choice for this project.
