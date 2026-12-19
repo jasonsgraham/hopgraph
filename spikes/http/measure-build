@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Size, dependency, and build-time cost of each server, standalone and on top of object_store
+# (M0-25's candidate, which already links tokio and hyper). Prints one JSON line per build.
+#
+#   spikes/http/measure-build > results/build-<machine>.jsonl
+#
+# Each build gets its own target directory, so its clean build time includes its dependencies.
+# Sizes are of the stripped release binary.
+set -euo pipefail
+cd "$(dirname "$0")"
+now() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
+since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.2f", b - a }'; }
+cargo fetch --locked -q
+for base in none object-store; do
+  for server in none std tiny hyper axum; do
+    feats=()
+    [ "$base" != none ] && feats+=("$base")
+    [ "$server" != none ] && feats+=("$server")
+    f=$(IFS=,; echo "${feats[*]:-}")
+    dir=target/measure/${base}-${server}
+    rm -rf "$dir"
+    args=(--release --locked --no-default-features --target-dir "$dir")
+    [ -n "$f" ] && args+=(--features "$f")
+    start=$(now)
+    cargo build -q "${args[@]}"
+    clean=$(since "$start")
+    # An edit to the spike's own code: what a developer waits for.
+    touch src/lib.rs
+    start=$(now)
+    cargo build -q "${args[@]}"
+    edit=$(since "$start")
+    bin=$dir/release/http-spike
+    strip -o "$dir/stripped" "$bin" 2>/dev/null || strip -S -x -o "$dir/stripped" "$bin"
+    size=$(wc -c < "$dir/stripped" | tr -d ' ')
+    tree=(cargo tree --locked --no-default-features --prefix none --format '{p}')
+    [ -n "$f" ] && tree+=(--features "$f")
+    deps=$("${tree[@]}" -e normal,build | awk '{print $1}' | sort -u | grep -vc '^http-spike$' || true)
+    linked=$("${tree[@]}" -e normal,no-proc-macro | awk '{print $1}' | sort -u | grep -vc '^http-spike$' || true)
+    printf '{"base":"%s","server":"%s","stripped_bytes":%s,"crates_all":%s,"crates_linked":%s,"clean_build_s":%s,"edit_build_s":%s}\n' \
+      "$base" "$server" "$size" "$deps" "$linked" "$clean" "$edit"
+  done
+done
