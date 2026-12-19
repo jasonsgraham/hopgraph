@@ -87,6 +87,10 @@
       "size": 259619239,
       "sha256": "d7bcd5a87b88c896c35fdb9611e804c3f4033c39b58c4c9ea3ba53c680d516d8"
     },
+    "synthetic-nodes-100M/nodes.parquet": {
+      "size": 3185017055,
+      "sha256": "6534ddd17031a1e55709fa473d16f88eab7d4e156f54a872013aff43b2d0fd6e"
+    },
     "twitter-2010/twitter-2010.txt": {
       "size": 26141060589,
       "sha256": "1ff972a37c785e89d3e7204875534c060932e62a3667347928019afbc22b00ec"

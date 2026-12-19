@@ -1,0 +1,19 @@
+# M0-30 baseline for PLAN.md Performance Targets: filter + aggregate on node properties, within 1.5x of DuckDB on the same file.
+description = "DuckDB on the 100M-row Parquet file: filter score < 0.1 (10% of rows), aggregate by label; 8 threads"
+system = "duckdb"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/duckdb_run.py", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/duckdb_run.py", "parquet", "--query", "filter-agg-10pct", "--file", "{input.file}", "--threads", "{threads}"]
+cache = ["cold", "warm"]
+reps = 5
+threads = 8
+timeout_s = 600
+
+[inputs]
+file = "synthetic-nodes-100M/nodes.parquet"
+
+[work]
+bytes = ["file"]
+
+[expect]
+stdout_regex = '"count": 9998058, "rows": 8\}'

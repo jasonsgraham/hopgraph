@@ -13,7 +13,7 @@
 #                                                           (hopgraph-wcc-com-Orkut -> gapbs-wcc-com-Orkut;
 #                                                           a list tries each system in order)
 # Algorithm rows compare `reported.kernel_s`: algorithm time, without loading the graph. Rows
-# without checks compare against baselines that M0-30, M0-32 to M0-34 add; their checks come with
+# without checks compare against baselines that M0-32 to M0-34 add; their checks come with
 # those scenarios. Memory and size bounds read PLAN's "GB" as GiB (2^30 bytes).
 
 [[target]]
@@ -227,8 +227,11 @@ checks = [
 scenario = "Filter + aggregate on node properties"
 dataset = "100M-row Parquet file, attached"
 target = "Within 1.5× of DuckDB on the same file"
-needs = "M2 properties; DuckDB baseline (M0-30)"
+needs = "M2 properties; baselines duckdb-{filter-agg-1pct,filter-agg-10pct,filter-agg-50pct,filter-agg-string,filter-agg-id-range}-synthetic-nodes-100M (M0-30)"
 scenarios = []
+checks = [
+  { metric = "reported.kernel_s", max_ratio = 1.5, baseline_system = "duckdb" },
+]
 
 [[target]]
 scenario = "Feature ingest from text"

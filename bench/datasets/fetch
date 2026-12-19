@@ -10,7 +10,8 @@ which records it. A mismatch is always an error: delete the lock entry to re-pin
 
 Downloads use parallel HTTP range requests (SNAP limits each connection to about 1 MB/s) and
 resume after interruption. Standard library only, Python 3.11+, except the kuzu-ldbc step, which
-needs kuzu==0.11.3 from bench/datasets/requirements.txt.
+needs kuzu==0.11.3, and the duckdb-sql step, which needs duckdb==2.0.1, both from
+bench/datasets/requirements.txt.
 """
 
 from __future__ import annotations
@@ -321,6 +322,37 @@ def step_kuzu_ldbc(data: Path, step: dict, _jobs: int) -> None:
     shutil.rmtree(work)
 
 
+def step_duckdb_sql(data: Path, step: dict, _jobs: int) -> None:
+    """Runs SQL script `script` (in this directory) to write file `output`: generated datasets,
+    with `$ROWS` and `$OUTPUT` substituted."""
+    try:
+        import duckdb
+    except ImportError:
+        raise FetchError(
+            "the duckdb-sql step needs duckdb==2.0.1: python3 -m venv bench/.venv && "
+            "bench/.venv/bin/pip install --require-hashes -r bench/datasets/requirements.txt, "
+            "then run fetch with bench/.venv/bin/python"
+        ) from None
+    if duckdb.__version__ != "2.0.1":
+        raise FetchError(f"duckdb {duckdb.__version__} is installed; the generated data is pinned to 2.0.1")
+    out = data / step["output"]
+    tmp = out.with_name(out.name + ".tmp")
+    script = (HERE / step["script"]).read_text(encoding="utf-8")
+    code = "\n".join(ln for ln in script.splitlines() if not ln.lstrip().startswith("--"))
+    code = code.replace("$ROWS", str(int(step["rows"]))).replace("$OUTPUT", tmp.resolve().as_posix().replace("'", "''"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # One thread: the row order and the file's bytes don't depend on scheduling.
+    con = duckdb.connect(config={"threads": 1})
+    try:
+        con.execute(code)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    finally:
+        con.close()
+    tmp.replace(out)
+
+
 def staging(out: Path) -> Path:
     """An empty temporary directory next to out, so the final rename is atomic."""
     tmp = out.with_name(out.name + ".tmp")
@@ -334,6 +366,7 @@ def staging(out: Path) -> Path:
 STEPS = {
     "unzip": step_unzip, "gunzip": step_gunzip, "uncomment": step_uncomment, "untar": step_untar,
     "npz-edges": step_npz_edges, "npz-raw": step_npz_raw, "kuzu-ldbc": step_kuzu_ldbc,
+    "duckdb-sql": step_duckdb_sql,
 }
 
 

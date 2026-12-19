@@ -1,0 +1,20 @@
+# M0-30 baseline for PLAN.md Performance Targets: 1-hop / 2-hop / 3-hop count, median-degree seeds (p95).
+description = "DuckPGQ MATCH chains: 2-hop count from each of 1,000 median out-degree seeds (the factorized spike's), one query at a time, 8 threads"
+system = "duckpgq"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/duckdb_run.py", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/duckdb_run.py", "khop", "--engine", "pgq", "--hops", "2", "--edges", "{input.edges}", "--seeds", "1000", "--threads", "{threads}"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.el"
+
+[work]
+edges = "soc-LiveJournal1"
+
+[expect]
+stdout_regex = '"walks": 175297[,}]'
