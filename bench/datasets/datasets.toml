@@ -4,7 +4,7 @@
 # by a tree hash over sorted relative paths and file hashes). Paths are relative to the data
 # directory: $HOPGRAPH_DATA, default bench/data/.
 #
-# Tiers: `small` fits any development machine (about 1 GB downloaded, 9 GB on disk); `full` adds
+# Tiers: `small` fits any development machine (about 1 GB downloaded, 12 GB on disk); `full` adds
 # the 1B+ edge graphs and needs about 290 GB (271 GiB measured), so it runs on the benchmark machines
 # (bench/machines.md).
 #
@@ -21,6 +21,9 @@
 #   kuzu-ldbc   load LDBC SNB CsvBasic `input` into Kùzu (kuzu-ldbc-sf1.cypher) and write
 #               `EXPORT DATABASE` output to `output` (Parquet) and `output_csv` (CSV with headers);
 #               needs kuzu==0.11.3 (bench/datasets/requirements.txt)
+#   duckdb-sql  run SQL script `script` (bench/datasets/) to write file `output`, with `$ROWS`
+#               replaced by `rows` and `$OUTPUT` by the output path; one thread, so the bytes are
+#               reproducible; needs duckdb==2.0.1 (bench/datasets/requirements.txt)
 
 [[dataset]]
 name = "soc-LiveJournal1"
@@ -117,6 +120,21 @@ op = "kuzu-ldbc"
 input = "ldbc-snb-sf1/csv-basic/social_network-sf1-CsvBasic-LongDateFormatter"
 output = "ldbc-snb-sf1/kuzu-export-parquet"
 output_csv = "ldbc-snb-sf1/kuzu-export-csv"
+
+[[dataset]]
+name = "synthetic-nodes-100M"
+tier = "small"
+homepage = "https://github.com/jasonsgraham/hopgraph/blob/main/bench/datasets/synthetic-nodes.sql"
+directed = false
+nodes = 100_000_000
+disk_gb = 3.2
+format = "Generated node-property table, one Parquet file (Snappy, 122,880-row row groups): id, label, country, community, year, score, rating (30% NULL), created, active"
+
+[[dataset.step]]
+op = "duckdb-sql"
+script = "synthetic-nodes.sql"
+rows = 100_000_000
+output = "synthetic-nodes-100M/nodes.parquet"
 
 [[dataset]]
 name = "ogbn-products"

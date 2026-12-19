@@ -1,0 +1,20 @@
+# M0-30 baseline: the 2-hop count from the highest out-degree node, DuckDB's counterpart of PLAN.md's factorized 2-hop row.
+description = "DuckDB SQL self-joins: 2-hop count from the highest out-degree node, 10 queries, 8 threads"
+system = "duckdb"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/duckdb_run.py", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/duckdb_run.py", "khop", "--engine", "sql", "--hops", "2", "--edges", "{input.edges}", "--top", "--repeat", "10", "--threads", "{threads}"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.el"
+
+[work]
+edges = "soc-LiveJournal1"
+
+[expect]
+stdout_regex = '"first": 855574,'
