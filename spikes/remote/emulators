@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# GCS and Azure Blob emulators for the remote spike, over the same files as corpus/serve:
+# fake-gcs-server (BSD-2-Clause, release binary pinned by SHA-256 below) and Azurite (MIT, through
+# npx, version pinned), both on loopback, both serving the bucket/container `corpus`.
+#
+#   spikes/remote/emulators -- COMMAND [ARG ...]    # COMMAND sees REMOTE_TEST_GCS, REMOTE_TEST_AZURE
+#
+# Run it inside corpus/serve to get the HTTP and S3 servers too:
+#   corpus/serve -- spikes/remote/emulators -- spikes/remote/target/release/remote-spike check
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+fixtures=$here/../../corpus/fixtures
+[ "${1:-}" = "--" ] || { echo "usage: emulators -- COMMAND [ARG ...]" >&2; exit 2; }
+shift
+
+FGS_VERSION=1.56.1
+AZURITE_VERSION=3.38.0
+case "$(uname -s)_$(uname -m)" in
+  Darwin_arm64) fgs_asset=Darwin_arm64 fgs_sha=039d7a520869115b9bc1b354f73612d2dad0aa27b22104f111d8c94985007fe1 ;;
+  Darwin_x86_64) fgs_asset=Darwin_amd64 fgs_sha=bbcbb78e57c4a7ad242bc971b70a57f963c8daa616ae649254562fbd7f2bc54d ;;
+  Linux_x86_64) fgs_asset=Linux_amd64 fgs_sha=0f2f9f6884417acd5cc27126a9aa237ccc627372a4aa5008b399641de6db9469 ;;
+  Linux_aarch64) fgs_asset=Linux_arm64 fgs_sha=89a4b887a50834ce5844f47f9938a1203a89330e660b2af7851b858fa489fa96 ;;
+  *) echo "emulators: unsupported platform $(uname -s) $(uname -m)" >&2; exit 1 ;;
+esac
+
+cache=$here/target/test-emulators
+mkdir -p "$cache"
+fgs=$cache/fake-gcs-server-$FGS_VERSION
+if [ ! -x "$fgs" ]; then
+  tgz=$cache/fgs.tgz
+  curl -fsSL -o "$tgz" "https://github.com/fsouza/fake-gcs-server/releases/download/v$FGS_VERSION/fake-gcs-server_${FGS_VERSION}_$fgs_asset.tar.gz"
+  echo "$fgs_sha  $tgz" | shasum -a 256 -c - >/dev/null
+  tar -xzf "$tgz" -C "$cache" fake-gcs-server
+  mv "$cache/fake-gcs-server" "$fgs"
+  rm "$tgz"
+fi
+
+free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
+wait_port() {
+  # Generous: the first npx run downloads Azurite.
+  for _ in $(seq 1200); do
+    (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 0
+    sleep 0.1
+  done
+  echo "emulators: nothing listening on port $1" >&2
+  return 1
+}
+
+work=$(mktemp -d)
+pids=()
+cleanup() {
+  for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+# fake-gcs-server preloads every subdirectory of -data as a bucket.
+mkdir -p "$work/gcs"
+cp -R "$fixtures" "$work/gcs/corpus"
+gcs_port=$(free_port)
+"$fgs" -backend memory -scheme http -host 127.0.0.1 -port "$gcs_port" -data "$work/gcs" -log-level error \
+  -public-host "127.0.0.1:$gcs_port" >"$work/gcs.log" 2>&1 &
+pids+=($!)
+
+azure_port=$(free_port)
+npx --yes --package "azurite@$AZURITE_VERSION" azurite-blob --blobHost 127.0.0.1 --blobPort "$azure_port" \
+  --inMemoryPersistence --skipApiVersionCheck --loose --silent >"$work/azure.log" 2>&1 &
+pids+=($!)
+
+wait_port "$gcs_port"
+wait_port "$azure_port"
+export REMOTE_TEST_GCS=http://127.0.0.1:$gcs_port
+export REMOTE_TEST_AZURE=http://127.0.0.1:$azure_port
+
+# Azurite starts empty: create the container (with an account SAS), then upload the fixtures
+# through object_store.
+spike=$here/target/release/remote-spike
+[ -x "$spike" ] || (cd "$here" && cargo build --release --locked -q)
+curl -fsS -X PUT -H "x-ms-version: 2021-08-06" -H "Content-Length: 0" \
+  "$REMOTE_TEST_AZURE/devstoreaccount1/corpus?restype=container&$("$spike" azure-sas --account)"
+"$spike" seed-azure "$fixtures" >/dev/null
+
+"$@"

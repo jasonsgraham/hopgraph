@@ -1,0 +1,5 @@
+{"client":"none","stripped_bytes":511960,"crates_all":17,"crates_linked":16,"c_build_deps":"","clean_build_s":5.64,"edit_build_s":3.26}
+{"client":"minimal","stripped_bytes":3896376,"crates_all":47,"crates_linked":39,"c_build_deps":"aws-lc-sys cc cmake ","clean_build_s":31.58,"edit_build_s":7.29}
+{"client":"objstore","stripped_bytes":6929816,"crates_all":140,"crates_linked":116,"c_build_deps":"aws-lc-sys cc cmake core-foundation-sys security-framework-sys ","clean_build_s":64.40,"edit_build_s":16.18}
+{"client":"opendal","stripped_bytes":16942648,"crates_all":269,"crates_linked":236,"c_build_deps":"aws-lc-sys cc cmake core-foundation-sys dirs-sys security-framework-sys system-configuration-sys ","clean_build_s":106.51,"edit_build_s":41.65}
+{"client":"sdk","stripped_bytes":20221528,"crates_all":348,"crates_linked":302,"c_build_deps":"aws-lc-sys cc cmake core-foundation-sys dirs-sys security-framework-sys system-configuration-sys ","clean_build_s":196.38,"edit_build_s":101.05}
