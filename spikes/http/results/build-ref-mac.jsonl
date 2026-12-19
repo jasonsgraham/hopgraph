@@ -1,0 +1,10 @@
+{"base":"none","server":"none","stripped_bytes":357768,"crates_all":10,"crates_linked":10,"clean_build_s":5.33,"edit_build_s":3.16}
+{"base":"none","server":"std","stripped_bytes":648296,"crates_all":11,"crates_linked":11,"clean_build_s":5.86,"edit_build_s":3.48}
+{"base":"none","server":"tiny","stripped_bytes":902824,"crates_all":15,"crates_linked":15,"clean_build_s":6.96,"edit_build_s":5.41}
+{"base":"none","server":"hyper","stripped_bytes":1010088,"crates_all":25,"crates_linked":25,"clean_build_s":9.56,"edit_build_s":4.89}
+{"base":"none","server":"axum","stripped_bytes":1229000,"crates_all":47,"crates_linked":42,"clean_build_s":14.73,"edit_build_s":6.78}
+{"base":"object-store","server":"none","stripped_bytes":5888120,"crates_all":139,"crates_linked":115,"clean_build_s":54.64,"edit_build_s":10.23}
+{"base":"object-store","server":"std","stripped_bytes":6125864,"crates_all":139,"crates_linked":115,"clean_build_s":53.04,"edit_build_s":10.86}
+{"base":"object-store","server":"tiny","stripped_bytes":6395416,"crates_all":143,"crates_linked":119,"clean_build_s":56.84,"edit_build_s":12.23}
+{"base":"object-store","server":"hyper","stripped_bytes":6293064,"crates_all":140,"crates_linked":116,"clean_build_s":56.18,"edit_build_s":11.60}
+{"base":"object-store","server":"axum","stripped_bytes":6695832,"crates_all":145,"crates_linked":121,"clean_build_s":53.88,"edit_build_s":13.98}
