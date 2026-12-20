@@ -1,0 +1,17 @@
+# M0-33 baseline for PLAN.md Performance Targets: write path (M7), UNWIND + MERGE batches with a uniqueness index.
+description = "LadybugDB 0.24.0: UNWIND + MERGE of the first 1M soc-LiveJournal1 edges in 10,000-row batches into an empty database (id primary key), then again"
+system = "ladybug"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "ladybug", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "ladybug", "--threads", "{threads}", "merge", "--rows", "1000000", "--batch", "10000", "--edges", "{input.edges}", "--work", "{scratch}"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.el"
+
+[expect]
+stdout_regex = '"extra_edges": 0,'

@@ -1,0 +1,21 @@
+# M0-33 baseline for PLAN.md Performance Targets: ingest vs. Kùzu, faster than Kùzu 0.11.3 and the current LadybugDB COPY (schema declaration excluded from their time).
+description = "LadybugDB 0.24.0 COPY of the soc-LiveJournal1 edge list: node-id file, node COPY, relationship COPY (schema DDL untimed)"
+system = "ladybug"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "ladybug", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "ladybug", "--threads", "{threads}", "ingest", "--edges", "{input.edges}", "--nodes", "4847571", "--work", "{scratch}"]
+cache = ["cold", "warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.el"
+
+[work]
+bytes = ["edges"]
+edges = "soc-LiveJournal1"
+
+[expect]
+stdout_regex = '"edges": 68993773,'

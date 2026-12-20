@@ -1,0 +1,21 @@
+# M0-33 baseline for PLAN.md Performance Targets: triangle count through Cypher MATCH. A 30-minute timeout is a recorded outcome.
+description = "Kùzu 0.11.3: whole-graph directed 3-cycle count through MATCH (load = COPY), 30-minute limit"
+system = "kuzu"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "kuzu", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "kuzu", "--threads", "{threads}", "triangles", "--edges", "{input.edges}", "--nodes", "4847571", "--work", "{scratch}"]
+cache = ["warm"]
+reps = 1
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.el"
+
+[work]
+edges = "soc-LiveJournal1"
+
+[expect]
+outcomes = ["ok", "timeout"]
+stdout_regex = '"matches": \d+'

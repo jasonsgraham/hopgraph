@@ -102,24 +102,6 @@ def run_parquet(a: argparse.Namespace) -> None:
     common.emit("duckdb", a.query, 0.0, kernel_s, {"rows": len(rows), "count": sum(r[c] for r in rows)})
 
 
-def splitmix_seeds(pool: list[int], n: int, seed: int) -> list[int]:
-    """The factorized spike's seed sequence (spikes/factorized, `seeds`), so both measure the same
-    queries: splitmix64 from `seed`, each draw indexing `pool` (with replacement)."""
-    mask = (1 << 64) - 1
-    x, out = seed, []
-    for _ in range(n):
-        x = (x + 0x9E3779B97F4A7C15) & mask
-        z = ((x ^ (x >> 31)) * 0xBF58476D1CE4E5B9) & mask
-        out.append(pool[(z ^ (z >> 29)) % len(pool)])
-    return out
-
-
-def percentile(sorted_ms: list[float], p: float) -> float:
-    """Nearest rank, as in the factorized spike."""
-    rank = -(-p * len(sorted_ms) // 100)
-    return sorted_ms[min(max(int(rank), 1), len(sorted_ms)) - 1]
-
-
 def run_khop(a: argparse.Namespace) -> None:
     pgq = a.engine == "pgq"
     con = connect(a.threads, pgq)
@@ -153,7 +135,7 @@ def run_khop(a: argparse.Namespace) -> None:
         # spike's select_nth_unstable(nodes / 2).
         (degree,) = con.execute(f"SELECT k FROM deg ORDER BY k LIMIT 1 OFFSET {nodes // 2}").fetchone()
         pool = [r[0] for r in con.execute(f"SELECT id FROM deg WHERE k = {degree} ORDER BY id").fetchall()]
-        seeds = splitmix_seeds(pool, a.seeds, common.SEED)
+        seeds = common.splitmix_seeds(pool, a.seeds, common.SEED)
     con.execute("DROP TABLE deg")
 
     sql = (PGQ_KHOP if pgq else SQL_KHOP)[a.hops]
@@ -168,7 +150,8 @@ def run_khop(a: argparse.Namespace) -> None:
     ms.sort()
     result = {
         "queries": len(seeds), "seed_degree": degree, "walks": sum(walks), "first": walks[0],
-        "p50_ms": percentile(ms, 50), "p95_ms": percentile(ms, 95), "p99_ms": percentile(ms, 99), "max_ms": ms[-1],
+        "p50_ms": common.percentile(ms, 50), "p95_ms": common.percentile(ms, 95), "p99_ms": common.percentile(ms, 99),
+        "max_ms": ms[-1],
     }
     common.emit("duckpgq" if pgq else "duckdb", f"khop{a.hops}", load_s, kernel_s, result)
 

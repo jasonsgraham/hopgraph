@@ -1,0 +1,20 @@
+# M0-33 baseline: the 2-hop count from the highest out-degree node, as duckdb-khop2-top.
+description = "LadybugDB 0.24.0: 2-hop count from the highest out-degree node, 10 queries (load = COPY)"
+system = "ladybug"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "ladybug", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "ladybug", "--threads", "{threads}", "khop", "--pattern", "2hop", "--top", "--repeat", "10", "--edges", "{input.edges}", "--nodes", "4847571", "--work", "{scratch}"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+edges = "soc-LiveJournal1/soc-LiveJournal1.el"
+
+[work]
+edges = "soc-LiveJournal1"
+
+[expect]
+stdout_regex = '"first": 855574,'

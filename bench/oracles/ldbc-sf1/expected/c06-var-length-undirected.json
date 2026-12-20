@@ -1,0 +1,12 @@
+{
+ "columns": [
+  "exactlyTwo",
+  "withinThree"
+ ],
+ "rows": [
+  [
+   4753,
+   9141
+  ]
+ ]
+}

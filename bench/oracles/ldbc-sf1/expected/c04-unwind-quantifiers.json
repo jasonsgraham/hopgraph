@@ -1,0 +1,44 @@
+{
+ "columns": [
+  "personId",
+  "friends",
+  "allPositive",
+  "anyBornBefore1983",
+  "noneMissing",
+  "exactlyOneBornAfter1990"
+ ],
+ "rows": [
+  [
+   465,
+   40,
+   true,
+   true,
+   true,
+   false
+  ],
+  [
+   1125,
+   40,
+   true,
+   true,
+   true,
+   false
+  ],
+  [
+   1949,
+   44,
+   true,
+   true,
+   true,
+   false
+  ],
+  [
+   2135,
+   41,
+   true,
+   true,
+   true,
+   false
+  ]
+ ]
+}

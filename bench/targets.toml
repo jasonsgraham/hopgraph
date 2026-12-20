@@ -13,7 +13,7 @@
 #                                                           (hopgraph-wcc-com-Orkut -> gapbs-wcc-com-Orkut;
 #                                                           a list tries each system in order)
 # Algorithm rows compare `reported.kernel_s`: algorithm time, without loading the graph. Rows
-# without checks compare against baselines that M0-33 and M0-34 add; their checks come with
+# without checks compare against baselines that M0-34 adds; their checks come with
 # those scenarios. Memory and size bounds read PLAN's "GB" as GiB (2^30 bytes).
 
 [[target]]
@@ -42,8 +42,14 @@ checks = [
 scenario = "Ingest vs. Kùzu"
 dataset = "soc-LiveJournal1 and Twitter-2010 text edge lists"
 target = "Faster than Kùzu 0.11.3 and the current LadybugDB `COPY` (schema declaration excluded from their time)"
-needs = "M1 ingest; Kùzu and LadybugDB COPY baselines (M0-33)"
+needs = "M1 ingest; baselines {kuzu,ladybug}-ingest-{soc-LiveJournal1,twitter-2010} (M0-33)"
+cache = "cold"
 scenarios = []
+checks = [
+  # kernel_s: node-id file + node COPY + relationship COPY (bench/baselines/README.md)
+  { metric = "reported.kernel_s", max_ratio = 1, baseline_system = "kuzu" },
+  { metric = "reported.kernel_s", max_ratio = 1, baseline_system = "ladybug" },
+]
 
 [[target]]
 scenario = "Bundle size, topology only"
@@ -316,5 +322,5 @@ checks = [
 scenario = "Write path (M7)"
 dataset = "`UNWIND` + `MERGE` batches with a uniqueness index"
 target = "Set in M0 against the Kùzu/LadybugDB baseline"
-needs = "M7 writes; Kùzu and LadybugDB write-path baselines (M0-33)"
+needs = "M7 writes; the bound is set by M0-42 from {kuzu,ladybug}-merge-soc-LiveJournal1 (M0-33)"
 scenarios = []

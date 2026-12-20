@@ -1,0 +1,48 @@
+{
+ "columns": [
+  "tagName",
+  "postCount"
+ ],
+ "rows": [
+  [
+   "Jesus",
+   176
+  ],
+  [
+   "Thomas_Aquinas",
+   132
+  ],
+  [
+   "Aristotle",
+   116
+  ],
+  [
+   "John_Calvin",
+   116
+  ],
+  [
+   "Immanuel_Kant",
+   115
+  ],
+  [
+   "Martin_Luther",
+   113
+  ],
+  [
+   "Plato",
+   109
+  ],
+  [
+   "Pope_Gregory_I",
+   107
+  ],
+  [
+   "Paul_the_Apostle",
+   106
+  ],
+  [
+   "Herodotus",
+   94
+  ]
+ ]
+}
