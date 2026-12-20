@@ -1,0 +1,30 @@
+#!/bin/sh
+# Installs Neo4j Community Edition and the Graph Data Science plugin (Community Edition, GPLv3), at
+# pinned versions checked by SHA-256, into bench/baselines/neo4j-server/ (not committed), for the GDS
+# baseline (M0-32; bench/baselines/README.md). Neo4j 2026.x runs on Java 21 or 25; gds_run.py
+# finds one through JAVA_HOME or /usr/libexec/java_home.
+set -eu
+NEO4J=2026.11.0
+NEO4J_SHA256=ad9ba8daaa74258e7d7d41e0dc82e388e90f802829ee1c7121bff370914188fb
+GDS=2026.11.0  # the GDS release paired with Neo4j 2026.11 (GDS "Supported Neo4j versions")
+GDS_SHA256=f3c297b7d2af7aa1c4db35692ebea5f4e12dde627dbe0d9e084c3644b265e98c
+DIR="$(cd "$(dirname "$0")" && pwd)/neo4j-server"  # not "neo4j": that would shadow the driver package
+HOME_DIR="$DIR/neo4j-community-$NEO4J"
+
+fetch() {  # url, sha256, destination
+  if [ ! -f "$3" ]; then
+    curl -fsSL --retry 3 -o "$3.part" "$1"
+    mv "$3.part" "$3"
+  fi
+  echo "$2  $3" | shasum -a 256 -c - >/dev/null || { echo "install-neo4j: $3 does not match its pinned SHA-256" >&2; exit 1; }
+}
+
+mkdir -p "$DIR"
+fetch "https://dist.neo4j.org/neo4j-community-$NEO4J-unix.tar.gz" "$NEO4J_SHA256" "$DIR/neo4j-community-$NEO4J-unix.tar.gz"
+fetch "https://github.com/neo4j/graph-data-science/releases/download/$GDS/neo4j-graph-data-science-$GDS.jar" \
+  "$GDS_SHA256" "$DIR/neo4j-graph-data-science-$GDS.jar"
+if [ ! -d "$HOME_DIR" ]; then
+  tar -xzf "$DIR/neo4j-community-$NEO4J-unix.tar.gz" -C "$DIR"
+fi
+cp "$DIR/neo4j-graph-data-science-$GDS.jar" "$HOME_DIR/plugins/"
+echo "neo4j $NEO4J, gds $GDS: $HOME_DIR"
