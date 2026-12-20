@@ -14,7 +14,8 @@ The benchmark harness, scenarios, dataset scripts, and results history. It is bu
 | Factorized representation study ([`spikes/factorized`](../spikes/factorized/README.md), scenarios `fz-*`) | M0-37 [#29](https://github.com/jasonsgraham/hopgraph/issues/29) |
 | DuckDB and DuckPGQ baselines ([`baselines/`](baselines/README.md#duckdb-and-duckpgq-m0-30)) | M0-30 [#22](https://github.com/jasonsgraham/hopgraph/issues/22) |
 | Neo4j GDS end-to-end baseline ([`baselines/`](baselines/README.md#neo4j-gds-community-edition-m0-32)) | M0-32 [#24](https://github.com/jasonsgraham/hopgraph/issues/24) |
-| Other baselines: Kùzu and LadybugDB, PyG | M0-33, M0-34 |
+| Kùzu and LadybugDB baselines ([`baselines/`](baselines/README.md#kùzu-0113-and-ladybugdb-m0-33)) and Cypher oracles ([`oracles/`](oracles/README.md)) | M0-33 [#25](https://github.com/jasonsgraham/hopgraph/issues/25) |
+| Other baselines: PyG | M0-34 |
 
 ## Contract with CI
 
