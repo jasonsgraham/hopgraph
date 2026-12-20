@@ -1,6 +1,6 @@
-# Baselines (M0-30 to M0-32)
+# Baselines (M0-30 to M0-33)
 
-[#23](https://github.com/jasonsgraham/hopgraph/issues/23), [#22](https://github.com/jasonsgraham/hopgraph/issues/22), [#24](https://github.com/jasonsgraham/hopgraph/issues/24). This directory holds the measurements that PLAN.md's targets compare against: NetworKit, GAPBS, and igraph for algorithms (M0-31), DuckDB and DuckPGQ for property scans and k-hop queries ([below](#duckdb-and-duckpgq-m0-30)), and Neo4j GDS end to end ([below](#neo4j-gds-community-edition-m0-32)). Each is a harness scenario, `bench/scenarios/<system>-<algorithm>-<dataset>.toml` (suite `baselines`). A HopGraph scenario named `hopgraph-<algorithm>-<dataset>` is compared with them through `baseline_system` checks in [`targets.toml`](../targets.toml).
+[#23](https://github.com/jasonsgraham/hopgraph/issues/23), [#22](https://github.com/jasonsgraham/hopgraph/issues/22), [#24](https://github.com/jasonsgraham/hopgraph/issues/24), [#25](https://github.com/jasonsgraham/hopgraph/issues/25). This directory holds the measurements that PLAN.md's targets compare against: NetworKit, GAPBS, and igraph for algorithms (M0-31), DuckDB and DuckPGQ for property scans and k-hop queries ([below](#duckdb-and-duckpgq-m0-30)), Neo4j GDS end to end ([below](#neo4j-gds-community-edition-m0-32)), and Kùzu and LadybugDB for ingest, pattern queries, and writes ([below](#kùzu-0113-and-ladybugdb-m0-33)); the Cypher oracles are in [`../oracles/`](../oracles/README.md). Each is a harness scenario, `bench/scenarios/<system>-<algorithm>-<dataset>.toml` (suite `baselines`). A HopGraph scenario named `hopgraph-<algorithm>-<dataset>` is compared with them through `baseline_system` checks in [`targets.toml`](../targets.toml).
 
 | System | Version | How it runs |
 | :--- | :--- | :--- |
@@ -10,6 +10,7 @@
 | DuckDB | 2.0.1 | [`duckdb_run.py`](duckdb_run.py) under `bench/.venv`, 8 threads |
 | DuckPGQ | community build `7e300af593` for DuckDB 2.0.1 | the same runner; installed into `bench/.venv/duckdb-extensions` on first use, version checked on every run |
 | Neo4j + GDS | Community Edition 2026.11.0 + GDS 2026.11.0, Java 21 | [`install-neo4j`](install-neo4j) installs both (SHA-256 pinned); [`gds_run.py`](gds_run.py) under `bench/.venv` with the Neo4j 6.4.1 driver; concurrency 4, the Community Edition cap |
+| Kùzu, LadybugDB | 0.11.3 (the final release); 0.24.0 (pip `ladybug`, 2026-12-20) | [`kuzu_run.py`](kuzu_run.py) under `bench/.venv`, 8 threads, default buffer pool (80% of RAM); one engine per process, as their Python modules can't share one |
 
 ```console
 $ python3 -m venv bench/.venv && bench/.venv/bin/pip install --require-hashes -r bench/baselines/requirements.txt
@@ -138,3 +139,48 @@ The same algorithms in the in-memory baselines on the same machine (load = readi
 2. **At its 4-core cap, GDS runs PageRank 2.3× and Louvain 5.6× slower than NetworKit on 8 threads**. WCC is the exception: 0.65 s against NetworKit's 0.98 s. GAPBS is 18× (PageRank) and 23× (WCC) faster than GDS.
 3. **Memory is the configuration, not the graph**: 6.1–10.3 GiB at peak, set by the 8 GiB heap and 3 GiB page cache (plus the importer's off-heap buffers), against NetworKit's 1.7–2.7 GiB. On a 16 GB machine those settings leave little for anything else, and a user who doesn't size the heap per graph pays for them on every run.
 4. **GDS's Louvain is not deterministic at concurrency 4**: 3,891, 3,942, and 4,022 communities in the three repetitions. As PLAN.md says for acceptance, community results are compared by modularity (0.75), not by labels.
+
+## Kùzu 0.11.3 and LadybugDB (M0-33)
+
+`kuzu-*` and `ladybug-*` scenarios on `ref-mac`, recorded 2026-12-20; medians of 3 repetitions unless noted. The Cypher oracle set and its findings are in [`../oracles/`](../oracles/README.md).
+
+**Ingest.** `COPY` from the edge list (`*-ingest-soc-LiveJournal1`). The schema DDL (`CREATE NODE TABLE N(id INT64, PRIMARY KEY(id))`, `CREATE REL TABLE R(FROM N TO N)`) is untimed, as the target says. The timed part writes a node-id file, runs `COPY N`, then runs `COPY R` from the `.el` file (`kernel_s`). The "Ingest vs. Kùzu" target checks HopGraph against both engines, cold.
+
+| | Kùzu, cold / warm | LadybugDB, cold / warm |
+| :--- | ---: | ---: |
+| soc-LiveJournal1 (69M edges) | 29.2 s / 29.6 s | 84.2 s / 80.1 s |
+| Database on disk | 2.96 GB | 1.25 GB |
+| Peak memory | 4.2 GiB | 4.7 GiB |
+| Twitter-2010 (1.47B edges), cold, default settings | `memory_limit` after 80 s | `memory_limit` after 229 s |
+
+On Twitter-2010, both engines' default buffer pool (80% of 16 GB) pushed the process past the 14 GiB limit, the same budget NetworKit's Twitter run gets. That is the recorded result. An unrecorded trial with an 8 GiB buffer pool kept Kùzu under the limit, but its spill file grew past the 53 GB of free disk. So on this machine neither engine ingests Twitter-2010. The Twitter comparison waits for the 64 GB secondary machine (#6).
+
+**Pattern queries on soc-LiveJournal1** use the same 1,000 median-degree seeds and top node as the DuckDB baseline, one query at a time on 8 threads, after a `COPY` (`load_s`). Both engines return the DuckDB totals exactly, so their fixed-length patterns count walks.
+
+| p50 / p95 / p99 | Kùzu | LadybugDB | DuckDB (above) |
+| :--- | ---: | ---: | ---: |
+| 1-hop | 1.26 / 1.50 / 1.66 ms | 0.11 / 0.14 / 0.16 ms | p95 0.72 ms |
+| 2-hop | 1.84 / 2.29 / 2.53 ms | 0.13 / 0.16 / 0.18 ms | p95 1.25 ms |
+| 3-hop | 4.95 / 12.5 / 21.1 ms | 0.19 / 0.32 / 0.56 ms | p95 4.47 ms |
+| 2-hop from the top node | 28.5 ms | 2.5 ms | 11.2 ms |
+| 3-cycles through a seed (`(a)->(b)->(c)->(a)`) | 5.8 / 15.4 / 22.3 ms | 0.29 / 0.36 / 0.40 ms | — |
+| Whole-graph 3-cycle count (1 repetition) | 226 s | 214 s | — |
+
+The whole-graph `MATCH (a)-[:R]->(b)-[:R]->(c)-[:R]->(a) RETURN count(*)` returns 730,982,880 in both engines: each directed 3-cycle counted once per rotation. GAPBS counts LiveJournal's 285,730,264 undirected triangles in 1.2 s and NetworKit in 3.8 s, so a Cypher triangle count through `MATCH` takes about 180× as long as GAPBS and 57× as long as NetworKit, in either engine.
+
+**Write path** (`*-merge-soc-LiveJournal1`): `UNWIND $rows AS r MERGE (a:N {id: r.s}) MERGE (b:N {id: r.d}) MERGE (a)-[:R]->(b)` over the first 1M soc-LiveJournal1 edges, in 10,000-row batches, into an empty database with `id` as the primary key. Then the same batches run again, when everything exists.
+
+| | Kùzu | LadybugDB |
+| :--- | ---: | ---: |
+| First pass (creates) | 8,633 rows/s; batch p50 / p95 1,224 / 1,347 ms | 105,938 rows/s; 77 / 241 ms |
+| Second pass (matches) | 7,742 rows/s; 1,289 / 1,311 ms | 162,741 rows/s; 55 / 98 ms |
+| Relationships afterwards (1,000,000 distinct pairs) | **1,062,459** | 1,000,000 |
+
+### Findings
+
+1. **LadybugDB answers pattern queries 10–43× faster than Kùzu and 4–14× faster than DuckDB**: 2-hop p95 0.16 ms and 3-hop p95 0.32 ms. These are the numbers HopGraph's k-hop targets should be set against in M0-42. PLAN's 1 / 20 / 100 ms are 7× to 310× looser than LadybugDB's p95s, so they don't decide anything. LadybugDB still trails the factorized spike's CSR prototype at 3 hops: 0.32 ms against 0.035 ms factorized and 0.230 ms flat.
+2. **Kùzu ingests 2.8× faster than LadybugDB** (29 s against 82 s on LiveJournal), but writes a 2.4× larger database. LadybugDB's `COPY` is system-time bound: an unrecorded `time` showed 80 s user and 212 s system for 77 s of wall time. "Faster than Kùzu and LadybugDB" therefore means beating Kùzu's 29 s on LiveJournal.
+3. **Neither engine ingests Twitter-2010 on 16 GB at default settings** (above). This is the laptop-scale gap DESIGN.md's position rests on, now measured.
+4. **Kùzu 0.11.3's `MERGE` is incorrect: it duplicates relationships.** The second pass over existing data created 62,459 extra relationships in every repetition (4,170 duplicated pairs in a 100k-row trial), even with one-row batches. LadybugDB 0.24.0 leaves exactly 1,000,000. Kùzu's `MERGE` is also 12–21× slower, so the M7 write-path target should be set against LadybugDB: about 106k rows/s creating and 163k rows/s matching.
+5. **Whole-graph cyclic patterns cost minutes in both engines** (214–226 s), about 180× GAPBS's triangle count. PLAN's "triangle count through `MATCH` within 2× of the algorithm" target asks for something neither engine comes close to, and that is where factorized intersection (architecture §3.7) has to earn its place.
+6. **Kùzu also gives wrong answers on two of the 33 oracle queries** (grouped `count(DISTINCT …)` followed by other aggregates); LadybugDB matches all 33 ([oracles](../oracles/README.md)).
