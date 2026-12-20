@@ -13,7 +13,7 @@
 #                                                           (hopgraph-wcc-com-Orkut -> gapbs-wcc-com-Orkut;
 #                                                           a list tries each system in order)
 # Algorithm rows compare `reported.kernel_s`: algorithm time, without loading the graph. Rows
-# without checks compare against baselines that M0-32 to M0-34 add; their checks come with
+# without checks compare against baselines that M0-33 and M0-34 add; their checks come with
 # those scenarios. Memory and size bounds read PLAN's "GB" as GiB (2^30 bytes).
 
 [[target]]
@@ -181,8 +181,12 @@ checks = [
 scenario = "End-to-end load + project + run (PageRank, WCC, Louvain)"
 dataset = "soc-LiveJournal1"
 target = "Faster than GDS Community Edition from the same edge list"
-needs = "M5 analytics; GDS Community Edition baseline (M0-32)"
+needs = "M5 analytics; baselines gds-{pagerank,wcc,louvain}-soc-LiveJournal1 (M0-32)"
 scenarios = []
+checks = [
+  # e2e_s: import + start + project + run, without shutdown (bench/baselines/README.md)
+  { metric = "reported.e2e_s", max_ratio = 1, baseline_system = "gds" },
+]
 
 [[target]]
 scenario = "FastRP, 128 dimensions"

@@ -1,6 +1,7 @@
-# NetworKit 11.3 and igraph 1.0.0 for the algorithm baselines (M0-31), and DuckDB 2.0.1 for the
-# DuckDB and DuckPGQ baselines (M0-30; bench/baselines/README.md), with their dependencies,
-# hash-pinned (uv pip compile --generate-hashes --universal, Python 3.12).
+# NetworKit 11.3 and igraph 1.0.0 for the algorithm baselines (M0-31), DuckDB 2.0.1 for the
+# DuckDB and DuckPGQ baselines (M0-30), and the Neo4j 6.4.1 driver for the GDS baseline (M0-32;
+# bench/baselines/README.md), with their dependencies, hash-pinned (uv pip compile
+# --generate-hashes --universal, Python 3.12).
 #   python3 -m venv bench/.venv && bench/.venv/bin/pip install --require-hashes -r bench/baselines/requirements.txt
 duckdb==2.0.1 \
     --hash=sha256:13b30d7a5894eba65b13692d7527c6ab34272ac356c9048bf5c6546bc3c8595e \
@@ -34,6 +35,9 @@ igraph==1.0.0 \
     --hash=sha256:f2b52dc1757fff0fed29a9f7a276d971a11db4211569ed78b9eab36288dfcc9d \
     --hash=sha256:faeff8ede0cf15eb4ded44b0fcea6e1886740146e60504c24ad2da14e0939563 \
     --hash=sha256:fe7c693b2a84a4e03ca31e65aa05a2ecd8728137fa9909ccbf6453b4200b856d
+neo4j==6.4.1 \
+    --hash=sha256:f56a281c74355522fc2642df8919bec450115431531b8f3f6fe1cc17acb57a27 \
+    --hash=sha256:fac99b7cb9679b93ef97dc23f22a3f0e7c3feb2db223eddfd2521f27005cfeaf
 networkit==11.3 \
     --hash=sha256:11abeeb20cf94037cbf1b82e1c1ffc792d03459a561451bc9e01121d9dcf3a24 \
     --hash=sha256:1c5f913cb638d8eeae99b41a56fa7ee37be3e366de0b498f6f36fabc1c2cf153 \
@@ -125,6 +129,10 @@ numpy==2.5.5 \
     #   -r target/bl/req.in
     #   networkit
     #   scipy
+pytz==2026.6 \
+    --hash=sha256:3b0fc2727707663d6e517936f444fd8a8b240f1fc32f4bf7ee03274245945284 \
+    --hash=sha256:7fed3fee8fd6bd4a2b7b75a8d56021d0624127bf69bd5691f115db929ac570b3
+    # via neo4j
 scipy==1.18.1 \
     --hash=sha256:011413b7426b75012840e35649e00fe0a2c3bae89fed433876e3a99251572efc \
     --hash=sha256:0ac49ea97594532dd44b7136094d35f5440fa06e6d9c6384a74c01764df388c5 \

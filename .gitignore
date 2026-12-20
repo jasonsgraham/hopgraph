@@ -30,3 +30,4 @@ Thumbs.db
 .idea/
 .vscode/
 /bench/baselines/gapbs/
+/bench/baselines/neo4j-server/
