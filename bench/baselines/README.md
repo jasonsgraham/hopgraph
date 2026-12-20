@@ -1,6 +1,6 @@
-# Baselines (M0-30, M0-31)
+# Baselines (M0-30 to M0-32)
 
-[#23](https://github.com/jasonsgraham/hopgraph/issues/23), [#22](https://github.com/jasonsgraham/hopgraph/issues/22). This directory holds the measurements that PLAN.md's targets compare against: NetworKit, GAPBS, and igraph for algorithms (M0-31), and DuckDB and DuckPGQ for property scans and k-hop queries ([below](#duckdb-and-duckpgq-m0-30)). Each is a harness scenario, `bench/scenarios/<system>-<algorithm>-<dataset>.toml` (suite `baselines`). A HopGraph scenario named `hopgraph-<algorithm>-<dataset>` is compared with them through `baseline_system` checks in [`targets.toml`](../targets.toml).
+[#23](https://github.com/jasonsgraham/hopgraph/issues/23), [#22](https://github.com/jasonsgraham/hopgraph/issues/22), [#24](https://github.com/jasonsgraham/hopgraph/issues/24). This directory holds the measurements that PLAN.md's targets compare against: NetworKit, GAPBS, and igraph for algorithms (M0-31), DuckDB and DuckPGQ for property scans and k-hop queries ([below](#duckdb-and-duckpgq-m0-30)), and Neo4j GDS end to end ([below](#neo4j-gds-community-edition-m0-32)). Each is a harness scenario, `bench/scenarios/<system>-<algorithm>-<dataset>.toml` (suite `baselines`). A HopGraph scenario named `hopgraph-<algorithm>-<dataset>` is compared with them through `baseline_system` checks in [`targets.toml`](../targets.toml).
 
 | System | Version | How it runs |
 | :--- | :--- | :--- |
@@ -9,10 +9,12 @@
 | GAPBS | master `941462c` (2026-10-13) | [`build-gapbs`](build-gapbs) builds it with OpenMP and GAPBS's own flags (`-O3`); `OMP_NUM_THREADS=8` |
 | DuckDB | 2.0.1 | [`duckdb_run.py`](duckdb_run.py) under `bench/.venv`, 8 threads |
 | DuckPGQ | community build `7e300af593` for DuckDB 2.0.1 | the same runner; installed into `bench/.venv/duckdb-extensions` on first use, version checked on every run |
+| Neo4j + GDS | Community Edition 2026.11.0 + GDS 2026.11.0, Java 21 | [`install-neo4j`](install-neo4j) installs both (SHA-256 pinned); [`gds_run.py`](gds_run.py) under `bench/.venv` with the Neo4j 6.4.1 driver; concurrency 4, the Community Edition cap |
 
 ```console
 $ python3 -m venv bench/.venv && bench/.venv/bin/pip install --require-hashes -r bench/baselines/requirements.txt
 $ bench/baselines/build-gapbs                    # macOS: brew install libomp
+$ bench/baselines/install-neo4j                  # Neo4j + GDS; needs Java 21 or 25 (JAVA_HOME, or /usr/libexec/java_home -v 21)
 $ bench/datasets/fetch soc-LiveJournal1 com-Orkut twitter-2010 com-Friendster synthetic-nodes-100M
 $ bench/run --suite baselines                    # records every baseline (needs a quiet machine)
 ```
@@ -104,3 +106,35 @@ Two workloads, both on `ref-mac` (M2, 16 GB), recorded 2026-12-20; run ids are `
 5. **Loading the edge list takes 1.05 s** (parse 69M edges and sort, 8 threads). It is a reference for HopGraph's ingest rows rather than a target: DuckDB's table has no CSR and no reverse direction.
 
 The harness's `bytes_per_s` and `cycles/byte` for the Parquet scenarios divide by the whole file's size, though DuckDB reads only the columns a query names.
+
+## Neo4j GDS Community Edition (M0-32)
+
+`gds-<algorithm>-soc-LiveJournal1` runs the whole workflow a GDS user runs on an edge list, in a fresh database per repetition, and times each step:
+
+1. **Import** (`import_s`): write a node file of ids 0 .. 4,847,570, then `neo4j-admin database import full` of it and the `.el` edge list (tab-delimited, integer ids). This is Neo4j's bulk path, much faster than `LOAD CSV`.
+2. **Start** (`start_s`): `neo4j console` until it answers a query. Heap 8 GiB (initial = max), page cache 3 GiB, which holds the whole 1.9 GB store.
+3. **Project** (`project_s`): `gds.graph.project`. Natural orientation for PageRank and WCC; undirected with parallel relationships merged for Louvain, as NetworKit's Louvain gets the simple undirected graph.
+4. **Run** (`kernel_s`): the algorithm in `stats` mode at concurrency 4, the Community Edition cap, recorded with every result (`concurrency`, and the scenario's `threads = 4`). PageRank: 20 iterations, tolerance 0, damping 0.85, as NetworKit.
+
+`e2e_s` is the sum of the four, and it is what the "End-to-end load + project + run … faster than GDS Community Edition from the same edge list" target compares with HopGraph's `e2e_s`. The harness's `wall_s` adds about 11 s of Python start-up and server shutdown. `ref-mac`, recorded 2026-12-20, 3 repetitions, warm; medians.
+
+| Algorithm | Import | Start | Project | Run | **End to end** | Peak memory | Result |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| PageRank | 34.6 s | 7.7 s | 4.3 s | 6.7 s | **53.2 s** | 7.5 GiB | 20 iterations |
+| WCC | 33.8 s | 7.9 s | 4.3 s | 0.65 s | **46.7 s** | 6.1 GiB | 1,876 components |
+| Louvain | 34.3 s | 7.6 s | 6.8 s | 65.5 s | **115.7 s** | 10.3 GiB | 3,891–4,022 communities, modularity 0.75, 4 levels |
+
+The same algorithms in the in-memory baselines on the same machine (load = reading the text edge list; run = the algorithm alone):
+
+| Algorithm | GDS: load (import + start + project) / run | NetworKit 11.3, 8 threads: load / run | GAPBS, 8 threads: run |
+| :--- | ---: | ---: | ---: |
+| PageRank | 46.5 s / 6.7 s | 9.4 s / 2.9 s | 0.38 s |
+| WCC | 45.9 s / 0.65 s | 9.4 s / 0.98 s | 0.028 s |
+| Louvain | 48.7 s / 65.5 s | 11.2 s / 11.6 s | — |
+
+### Findings
+
+1. **Getting the graph into GDS costs 46–49 s before any algorithm runs**: import 34 s, server start 8 s, projection 4–7 s. That is 5× NetworKit's text loading, and 88% (PageRank) and 98% (WCC) of the end-to-end time. "Faster than GDS end to end" is therefore a loose bar: HopGraph's ingest plus algorithm has 47–116 s. M0-42 should decide whether the target stays "faster" or becomes a ratio.
+2. **At its 4-core cap, GDS runs PageRank 2.3× and Louvain 5.6× slower than NetworKit on 8 threads**. WCC is the exception: 0.65 s against NetworKit's 0.98 s. GAPBS is 18× (PageRank) and 23× (WCC) faster than GDS.
+3. **Memory is the configuration, not the graph**: 6.1–10.3 GiB at peak, set by the 8 GiB heap and 3 GiB page cache (plus the importer's off-heap buffers), against NetworKit's 1.7–2.7 GiB. On a 16 GB machine those settings leave little for anything else, and a user who doesn't size the heap per graph pays for them on every run.
+4. **GDS's Louvain is not deterministic at concurrency 4**: 3,891, 3,942, and 4,022 communities in the three repetitions. As PLAN.md says for acceptance, community results are compared by modularity (0.75), not by labels.
