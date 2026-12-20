@@ -1,0 +1,24 @@
+{
+ "columns": [
+  "firstName",
+  "lastName",
+  "birthday",
+  "locationIP",
+  "browserUsed",
+  "cityId",
+  "gender",
+  "creationDate"
+ ],
+ "rows": [
+  [
+   "Rahul",
+   "Sharma",
+   455068800000,
+   "61.95.208.201",
+   "Internet Explorer",
+   216,
+   "female",
+   1263609627345
+  ]
+ ]
+}

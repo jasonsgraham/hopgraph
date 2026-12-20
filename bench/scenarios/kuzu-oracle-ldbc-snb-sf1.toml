@@ -1,0 +1,17 @@
+# M0-33: the Cypher oracle set (bench/oracles/ldbc-sf1) on the LDBC SNB SF1 Kùzu export; each result is compared with its expected file.
+description = "Kùzu 0.11.3: IMPORT DATABASE of LDBC SNB SF1, then the 33 oracle queries, results checked"
+system = "kuzu"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "kuzu", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "kuzu", "--threads", "{threads}", "oracle", "--export", "{input.export}", "--queries", "bench/oracles/ldbc-sf1", "--work", "{scratch}"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[inputs]
+export = "ldbc-snb-sf1/kuzu-export-parquet"
+
+[expect]
+stdout_regex = '"differ": "c10-aggregates,ic10-friend-recommendation",'

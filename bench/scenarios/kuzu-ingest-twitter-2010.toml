@@ -1,0 +1,23 @@
+# M0-33 baseline for PLAN.md Performance Targets: ingest vs. Kùzu on Twitter-2010. Cold (the 26 GB input exceeds RAM); exceeding 14 GiB is a recorded outcome, as for NetworKit (bench/baselines/README.md).
+description = "Kùzu 0.11.3 COPY of the Twitter-2010 edge list (1.47B edges) on 16 GB, cold, memory limit 14 GiB"
+system = "kuzu"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "kuzu", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/kuzu_run.py", "--engine", "kuzu", "--threads", "{threads}", "ingest", "--edges", "{input.edges}", "--nodes", "41652230", "--work", "{scratch}"]
+cache = ["cold"]
+reps = 1
+warmups = 0
+threads = 8
+timeout_s = 3600
+memory_limit_gb = 14
+
+[inputs]
+edges = "twitter-2010/twitter-2010.txt"
+
+[work]
+bytes = ["edges"]
+edges = "twitter-2010"
+
+[expect]
+outcomes = ["ok", "memory_limit", "timeout"]
+stdout_regex = '"edges": 1468365182,'
