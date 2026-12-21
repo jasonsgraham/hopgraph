@@ -1,6 +1,6 @@
 # Bundle format
 
-- **Status**: draft (v0 is fixed by M0-40, after the partition encoding is decided by M0-35 and M0-36)
+- **Status**: v0 (M0-40). The topology and ID-index encodings are fixed from the M0-35 topology layout study and the M0-36 I/O mode study ([Binary files](#binary-files))
 - **Owner**: STOR
 - **Issue**: #10 (M0-12); finalized in #30 (M0-40)
 - **Architecture sections**: §1.0 (the bundle), §1.1–§1.2 (topology, IDs), §1.4 (properties, attached files), §1.5 (catalog), §1.7 (data structures), §5 (WAL, checkpoint), §6.7 (dump, restore, rebuild)
@@ -9,7 +9,7 @@
 
 This spec defines a bundle's on-disk layout: its directory entries, the root `MANIFEST`, per-generation manifests, file naming, the generation-write protocol, reclamation of old generations (including Windows), checksums and fingerprints, the `LOCK` and its holder reporting, the supported filesystems, and the version rule.
 
-It deliberately leaves open the byte encoding of topology partition files (directory, neighbors, edge IDs) and of the persisted `physical_of` hash table. M0-35 and M0-36 measure the options, and M0-40 fills them in and marks this spec v0. The WAL segment format belongs to M7 (1.0); this spec only reserves `wal/` and the manifest fields that point into it.
+It also fixes the byte encodings of the topology partition files (directory, neighbors, edge IDs) and of the persisted `physical_of` hash table ([Binary files](#binary-files)), as measured by the topology layout study ([M0-35](../bench/studies/topology-layout.md)) and the I/O mode study ([M0-36](../bench/studies/io-mode.md)). The WAL segment format belongs to M7 (1.0); this spec only reserves `wal/` and the manifest fields that point into it. The `catalog.json` and `stats.arrow` field lists are drafted with the M1 implementation (open question 5).
 
 ## Specification
 
@@ -61,7 +61,78 @@ Formats fixed by this spec:
 - **Roaring bitsets** use the portable Roaring serialization format (32-bit for u32 IDs; the 64-bit portable extension for u64 IDs), readable by CRoaring and roaring-rs.
 - **JSON files** are UTF-8, canonical as in ingest-spec.md (sorted map keys, 2-space indent, LF, trailing newline).
 
-The encodings of `.dir`, `.nbr`, `.eid`, and `physical_of.idx` are open until M0-40 (open question 1). `stats.arrow` and `catalog.json` field lists are drafted with the M1 implementation and frozen at v0.
+The encodings of `.dir`, `.nbr`, `.eid`, and `physical_of.idx` are defined in [Binary files](#binary-files). The `stats.arrow` and `catalog.json` field lists are drafted with the M1 implementation (open question 5).
+
+### Binary files
+
+`.dir`, `.nbr`, `.eid`, and `physical_of.idx` share one framing: a 64-byte header, then data sections, each starting at an offset that is a multiple of 64 from the start of the file. All integers are little-endian. A node ID or an edge ID is stored at the bundle's width from the generation manifest (`node_id_width`, `edge_id_width`: 32 or 64 bits). Physical IDs are below 2^63.
+
+The format doesn't depend on `io_mode`. Every array is in place for mapping, and every list or block is a contiguous byte range, so it can be fetched with one positioned read. Access hints, such as random access for neighbor lists and read-ahead for a frontier, are the engine's business (architecture §1.3), not the file's.
+
+#### Header
+
+| Offset | Size | Field | Meaning |
+| ---: | ---: | :--- | :--- |
+| 0 | 8 | `magic` | ASCII `HOPGFILE` |
+| 8 | 2 | `kind` | u16: `1` `topology_directory`, `2` `topology_neighbors`, `3` `topology_edge_ids`, `4` `id_physical_of` |
+| 10 | 2 | `layout_version` | u16, `1` |
+| 12 | 1 | `encoding` | u8, per kind (below) |
+| 13 | 1 | `node_id_width` | u8, `32` or `64` |
+| 14 | 1 | `edge_id_width` | u8, `32` or `64` |
+| 15 | 1 | `offset_width` | u8, `32` or `64`: the width of entry offsets in a `.dir`; `0` in other kinds |
+| 16 | 8 | `count_a` | u64, per kind |
+| 24 | 8 | `count_b` | u64, per kind |
+| 32 | 8 | `count_c` | u64, per kind |
+| 40 | 8 | `section_b` | u64, the byte offset of the second data section; `0` when there is one section |
+| 48 | 4 | `owner_id` | u32: the relationship type ID for topology files, the namespace ID for `physical_of.idx` |
+| 52 | 1 | `owner_detail` | u8: the direction for topology files (`0` `out`, `1` `in`, `2` `both`); the key type for `physical_of.idx` (below) |
+| 53 | 3 | reserved | zero |
+| 56 | 8 | `header_checksum` | u64, XXH3-64 of bytes 0–55 |
+
+A reader opening a file lazily checks the magic, the checksum, that `kind`, `owner_id`, and `owner_detail` match the path it opened, that the widths match the generation manifest, and that the file size matches the sections the counts imply. A mismatch fails with `bundle_corrupt`, naming the file. An unknown `layout_version` or `encoding` fails with `bundle_format_unsupported`.
+
+The first data section starts at byte 64.
+
+#### Topology: directory (`.dir`)
+
+`count_a` is the namespace's node count V (the length of the physical ID space, including tombstoned IDs) and `count_b` is the partition's entry count E. `offset_width` is 32 when E < 2^32, else 64. Node u's entries are positions `[start(u), end(u))` of the `.nbr` and `.eid` files of the same partition.
+
+- **Dense** (`encoding` 0): V + 1 offsets at `offset_width`; `start(u)` = `offsets[u]`, `end(u)` = `offsets[u + 1]`. `count_c` = 0.
+- **Sparse** (`encoding` 1): `count_c` = S, the number of nodes with at least one entry. Section 1 holds their IDs, ascending, at `node_id_width`. Section 2 (`section_b`) holds S + 1 offsets at `offset_width`, the entries of `ids[i]` being `[offsets[i], offsets[i + 1])`. A node is found by binary search; a node not listed has no entries.
+
+A writer uses the sparse form when its data would take at most a quarter of the dense form's, which is the case for rare relationship types over many nodes (architecture §1.1). Readers accept either form for any partition.
+
+#### Topology: neighbors (`.nbr`)
+
+`count_b` is E. Each node's neighbors are sorted ascending; a multigraph's repeated neighbors are adjacent. Lists are concatenated in node order.
+
+- **Fixed** (`encoding` 0, the `fixed` topology encoding): E neighbor IDs at `node_id_width`. `count_c` = 0. Node u's list is `nbr[start(u)..end(u)]`. This is GAPBS's layout (M0-35 finding 7).
+- **Compressed** (`encoding` 1, the `compressed` topology encoding; `packed` in M0-35): blocked delta and bit-packing, the format M0-35 measured:
+  - **Blocks.** The entry stream is cut into blocks of 128 entries, so low-degree nodes share blocks. `count_c` = B = ⌈E / 128⌉. The last block is padded with zero gaps.
+  - **Gaps.** Each entry is stored as a gap. An entry at the start of a block stores 0; its value is the block header's `first`. Any other entry that starts a node u's list stores `zigzag(v − u)`, with `zigzag(d) = (d << 1) XOR (d >> 63)` on i64. Every remaining entry stores `v − previous`, which is ≥ 0 because lists are sorted.
+  - **Block headers.** Section 1 holds B headers of 16 bytes: `first` (u64, the absolute ID of the block's first entry), then a u64 whose low 56 bits are `word_off` (the block's first word in section 2) and whose high 8 bits are `bits` (the block's gap width: the fewest bits that hold its largest gap, 0 to `node_id_width`).
+  - **Words.** Section 2 (`section_b`) holds the packed gaps in words of `node_id_width` bits (W). A block takes 4 × `bits` words and stores its 128 gaps in four interleaved lanes, as in BitPacker4x: gap 4k + j (k = 0..31, lane j = 0..3) occupies bits [k·`bits`, (k + 1)·`bits`) of lane j's bit stream. Bit p of lane j's stream is bit (p mod W) of word 4·⌊p / W⌋ + j. A lane-word unpack is therefore one shift-and-mask on four adjacent words: one 128-bit SIMD operation for W = 32.
+  - **Reading node u's list.** Find block ⌊start(u) / 128⌋ and decode it. Then: the entry at `start(u)` is `first` if it starts the block, otherwise u + unzigzag(gap). Each further entry adds its gap to the previous one, continuing into following blocks, where a block-start entry takes `first` instead. Earlier nodes' entries in a shared block are never needed.
+
+  A writer asked for `compressed` writes a partition `fixed` instead when the compressed file wouldn't be smaller (architecture §1.1). The encoding is per file, so a bundle can mix them. Which encoding ingest uses by default is the `topology_encoding` setting, decided by M0-41: M0-35 recommends `fixed`, with `compressed` for topologies that approach `memory_limit`.
+
+#### Topology: edge IDs (`.eid`)
+
+`encoding` 0. `count_b` is E. The file holds E edge IDs at `edge_id_width`, aligned entry for entry with the partition's `.nbr`. Edge IDs aren't sorted, so they are stored plainly (architecture §1.1). Whether a partition has an `.eid` at all follows architecture §1.1's table; without one, an `out` entry's edge ID is the type's base plus the entry's position.
+
+In `.nbr` and `.eid`, as in `.dir`, `count_a` is V; `count_c` is 0 unless stated above.
+
+#### ID index (`ids/<ns>/physical_of.idx`)
+
+Only the dictionary path (architecture §1.2) writes this file; the dense-integer path has none. It maps a logical ID to its physical ID without loading the table into memory.
+
+- `encoding` 0: open addressing with linear probing. `count_a` is the number of logical IDs N; `count_c` is the capacity C, a power of two with C ≥ 2N and C ≥ 64.
+- `owner_detail` is the key type, matching the namespace's ID column: `1` integer (i64), `2` string, `3` UUID. The key's **canonical bytes** are 8 bytes of i64 little-endian, the UTF-8 bytes, or the 16 bytes of the UUID in RFC 9562 order, respectively.
+- **Slots.** C slots of two `node_id_width` words: `tag`, then `physical`. An empty slot has `physical` with every bit set and `tag` 0. Keys aren't stored: `logical_of` already holds them.
+- **Lookup.** Let h = XXH3-64(canonical bytes, seed 0). The tag is h's high 32 bits for 32-bit IDs, or all of h for 64-bit ones. Probe slots i = h mod C, i + 1, … (wrapping) until an empty slot, which means not found. A slot whose tag matches is a hit only if `logical_of[physical]` equals the key.
+- **Writing.** Keys are inserted in physical ID order, so the file's bytes are deterministic for a given ID assignment. Deleted (tombstoned) IDs stay in the table; lookups filter them through the tombstone bitset.
+
+Size: C slots of 8 bytes (u32 IDs) or 16 bytes (u64 IDs), with 2N ≤ C < 4N once N ≥ 32, so 16–32 or 32–64 bytes per logical ID.
 
 ### Generations and file references
 
@@ -273,6 +344,16 @@ The root slots after that commit:
 | 0 | 2 | 3 | Current |
 | 1 | 1 | 2 | Previous; overwritten by the next commit |
 
+A compressed `out` partition with 32-bit IDs, where node 0 links to `[100, 102, 105]`, node 1 to `[3, 7]`, and node 2 to nothing:
+
+| File | Content after the 64-byte header |
+| :--- | :--- |
+| `0-out.dir` (dense, `offset_width` 32) | offsets `[0, 3, 5, 5]` |
+| `0-out.nbr` section 1 | one block header: `first` = 100; `word_off` = 0 with `bits` = 3, i.e. the u64 `3 << 56` |
+| `0-out.nbr` section 2 (byte 128) | 12 words: `[32, 2, 3, 4, 0, …, 0]` |
+
+The gaps are 0 (the block's first entry), 2, 3, then 4 for node 1's first entry (`zigzag(3 − 1)`), then 4 (7 − 3), followed by 123 zero gaps of padding. The largest gap, 4, needs 3 bits. Lane 0 holds gaps 0 and 4 at bits 0 and 3 of word 0, which makes 32; lanes 1–3 hold 2, 3, and 4 in words 1–3. Reading node 1 decodes block 0 and starts at entry 3: 1 + unzigzag(4) = 3, then 3 + 4 = 7.
+
 A lock conflict:
 
 ```text
@@ -285,7 +366,7 @@ session with db.ui().
 
 ## Open questions
 
-1. **Partition and ID-index encodings** (STOR): `.dir`, `.nbr`, `.eid`, and `physical_of.idx` byte layouts, decided from M0-35 and M0-36 and fixed in M0-40.
+1. ~~**Partition and ID-index encodings**~~: resolved in v0 ([Binary files](#binary-files)), from M0-35 and M0-36. Two follow-ups would change the encodings and bump `format_version`: a narrower compressed form (a separate width for list-start entries, patched frame-of-reference, or per-node blocks for hubs), only once it is measured to beat this one (M0-35); and changes M1's ID-lookup benchmarks show the hash table needs.
 2. **Pinned-generation growth** (STOR): a long-lived reader pins its generation while many writes go by; every pinned generation keeps its replaced files. Should the writer warn above a size threshold? Decide in M1 with the reclamation tests.
 3. **Fingerprint strength** (STOR, ING): the 2 MiB sampled fingerprint plus `mtime` misses rare in-place edits. Offer `hopgraph refresh --full` to hash whole attached files? Decide in M2.
 4. **Holder liveness on other hosts** (STOR): a holder record from another host (a bundle on a shared disk) can't be checked for liveness. Network filesystems are unsupported for writing, so this only affects removable disks moved between machines while open; decide whether to report the record's age.
@@ -304,3 +385,8 @@ To be resolved in architecture.md by M0-43:
 | §1.0 reclamation: "once no open snapshot references it" | Per-file reclamation by the writer, with cross-process pins as shared locks on generation manifests | Add the mechanism to §1.0 |
 | §1.0 integrity: "a checksum per file" | XXH3-128 per file; attached-file fingerprint defined as sampled XXH3-128 | Name the algorithm in §1.0 |
 | §1.0 says nothing on filesystems | Network filesystems unsupported for writing; FAT32 file-size limit | Add a sentence to §1.0 |
+| §1.1 "Each block header records its first neighbor ID and bit width"; example stores block-relative deltas | Headers also record the block's word offset. A list's first entry is `zigzag(v − u)` relative to its source node, so lists can start mid-block; gaps are packed in four interleaved lanes of ID-width words | Update §1.1's encoding bullets and example |
+| §1.1 "Edge IDs … are bit-packed to the bundle's ID width without delta encoding" | A plain array at the edge-ID width | Reword §1.1 |
+| §1.2 `physical_of`: "a memory-mapped on-disk hash table" | Linear probing over (tag, physical ID) slots, keys confirmed through `logical_of`, XXH3-64 | Name the structure in §1.2 |
+| §1.3 topology specs: "Encoding: Blocked delta + bit-packing with skip headers; fixed-width fallback" | Both encodings are first-class (per file), and the default is M0-41's `topology_encoding` decision | Update the table after M0-41 |
+| §1.3 "All arrays 64-byte aligned" | Every data section starts at a multiple of 64 bytes, after a 64-byte header | Consistent; mention the header in §1.0 |
