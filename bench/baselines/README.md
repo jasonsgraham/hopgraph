@@ -1,6 +1,6 @@
-# Baselines (M0-30 to M0-33)
+# Baselines (M0-30 to M0-34)
 
-[#23](https://github.com/jasonsgraham/hopgraph/issues/23), [#22](https://github.com/jasonsgraham/hopgraph/issues/22), [#24](https://github.com/jasonsgraham/hopgraph/issues/24), [#25](https://github.com/jasonsgraham/hopgraph/issues/25). This directory holds the measurements that PLAN.md's targets compare against: NetworKit, GAPBS, and igraph for algorithms (M0-31), DuckDB and DuckPGQ for property scans and k-hop queries ([below](#duckdb-and-duckpgq-m0-30)), Neo4j GDS end to end ([below](#neo4j-gds-community-edition-m0-32)), and Kùzu and LadybugDB for ingest, pattern queries, and writes ([below](#kùzu-0113-and-ladybugdb-m0-33)); the Cypher oracles are in [`../oracles/`](../oracles/README.md). Each is a harness scenario, `bench/scenarios/<system>-<algorithm>-<dataset>.toml` (suite `baselines`). A HopGraph scenario named `hopgraph-<algorithm>-<dataset>` is compared with them through `baseline_system` checks in [`targets.toml`](../targets.toml).
+[#23](https://github.com/jasonsgraham/hopgraph/issues/23), [#22](https://github.com/jasonsgraham/hopgraph/issues/22), [#24](https://github.com/jasonsgraham/hopgraph/issues/24), [#25](https://github.com/jasonsgraham/hopgraph/issues/25), [#26](https://github.com/jasonsgraham/hopgraph/issues/26). This directory holds the measurements that PLAN.md's targets compare against: NetworKit, GAPBS, and igraph for algorithms (M0-31), DuckDB and DuckPGQ for property scans and k-hop queries ([below](#duckdb-and-duckpgq-m0-30)), Neo4j GDS end to end ([below](#neo4j-gds-community-edition-m0-32)), Kùzu and LadybugDB for ingest, pattern queries, and writes ([below](#kùzu-0113-and-ladybugdb-m0-33)), and PyG for GNN neighborhood sampling ([below](#pyg-neighborloader-m0-34)); the Cypher oracles are in [`../oracles/`](../oracles/README.md). Each is a harness scenario, `bench/scenarios/<system>-<algorithm>-<dataset>.toml` (suite `baselines`). A HopGraph scenario named `hopgraph-<algorithm>-<dataset>` is compared with them through `baseline_system` checks in [`targets.toml`](../targets.toml).
 
 | System | Version | How it runs |
 | :--- | :--- | :--- |
@@ -11,12 +11,15 @@
 | DuckPGQ | community build `7e300af593` for DuckDB 2.0.1 | the same runner; installed into `bench/.venv/duckdb-extensions` on first use, version checked on every run |
 | Neo4j + GDS | Community Edition 2026.11.0 + GDS 2026.11.0, Java 21 | [`install-neo4j`](install-neo4j) installs both (SHA-256 pinned); [`gds_run.py`](gds_run.py) under `bench/.venv` with the Neo4j 6.4.1 driver; concurrency 4, the Community Edition cap |
 | Kùzu, LadybugDB | 0.11.3 (the final release); 0.24.0 (pip `ladybug`, 2026-12-20) | [`kuzu_run.py`](kuzu_run.py) under `bench/.venv`, 8 threads, default buffer pool (80% of RAM); one engine per process, as their Python modules can't share one |
+| PyG | torch 2.15.0 (CPU), torch_geometric 2.8.1, pyg-lib 0.10.0 (the newest pyg-lib wheels are for torch 2.15) | [`pyg_run.py`](pyg_run.py) under `bench/.venv` with [`requirements-pyg.txt`](requirements-pyg.txt); input built once by [`pyg_prepare.py`](pyg_prepare.py) |
 
 ```console
 $ python3 -m venv bench/.venv && bench/.venv/bin/pip install --require-hashes -r bench/baselines/requirements.txt
 $ bench/baselines/build-gapbs                    # macOS: brew install libomp
 $ bench/baselines/install-neo4j                  # Neo4j + GDS; needs Java 21 or 25 (JAVA_HOME, or /usr/libexec/java_home -v 21)
-$ bench/datasets/fetch soc-LiveJournal1 com-Orkut twitter-2010 com-Friendster synthetic-nodes-100M
+$ bench/.venv/bin/pip install --require-hashes -r bench/baselines/requirements-pyg.txt   # PyTorch + PyG, for M0-34
+$ bench/.venv/bin/python bench/baselines/pyg_prepare.py    # ogbn-products/pyg, the PyG baseline's input
+$ bench/datasets/fetch soc-LiveJournal1 com-Orkut twitter-2010 com-Friendster synthetic-nodes-100M ogbn-products ldbc-snb-sf1
 $ bench/run --suite baselines                    # records every baseline (needs a quiet machine)
 ```
 
@@ -184,3 +187,39 @@ The whole-graph `MATCH (a)-[:R]->(b)-[:R]->(c)-[:R]->(a) RETURN count(*)` return
 4. **Kùzu 0.11.3's `MERGE` is incorrect: it duplicates relationships.** The second pass over existing data created 62,459 extra relationships in every repetition (4,170 duplicated pairs in a 100k-row trial), even with one-row batches. LadybugDB 0.24.0 leaves exactly 1,000,000. Kùzu's `MERGE` is also 12–21× slower, so the M7 write-path target should be set against LadybugDB: about 106k rows/s creating and 163k rows/s matching.
 5. **Whole-graph cyclic patterns cost minutes in both engines** (214–226 s), about 180× GAPBS's triangle count. PLAN's "triangle count through `MATCH` within 2× of the algorithm" target asks for something neither engine comes close to, and that is where factorized intersection (architecture §3.7) has to earn its place.
 6. **Kùzu also gives wrong answers on two of the 33 oracle queries** (grouped `count(DISTINCT …)` followed by other aggregates); LadybugDB matches all 33 ([oracles](../oracles/README.md)).
+
+## PyG NeighborLoader (M0-34)
+
+`pyg-neighborloader-ogbn-products` is the reference for "GNN neighborhood sampling … ≥ 50% of PyG's in-memory sampler throughput on ogbn-products", which compares `reported.seeds_per_s`.
+
+**Input.** [`pyg_prepare.py`](pyg_prepare.py) reads OGB's raw CSVs (`ogbn-products/ogb`, pinned) with DuckDB and writes `ogbn-products/pyg/`, a harness artifact whose identity is `manifest.json`. It holds:
+
+- the symmetric graph as CSR: 2,449,029 nodes and 123,718,280 directed edges, as PyG's own ogbn-products loader symmetrizes it;
+- float32 features (100 per node), labels, and the sales-ranking train split.
+
+Each run loads these arrays and builds a `Data` object (`load_s`).
+
+**What runs.** Each run makes two passes, each one epoch over the 196,615 training nodes, shuffled with seed 42. Both use fan-out [15, 10, 5], batch size 1,024 (193 batches), and `num_workers = 0`, the default; torch runs on 8 threads.
+
+1. **The full loader** (`kernel_s`, `seeds_per_s`, …): sampling plus gathering each batch's features and labels, as training sees it.
+2. **Sampling alone** (`sample_*`): the same graph without node data.
+
+The runner fails unless pyg-lib is in use, because without it `NeighborLoader` falls back to a slower path. Every repetition samples the same 78,589,548 nodes and 137,372,430 edges.
+
+`ref-mac`, recorded 2026-12-21, 3 repetitions, warm; medians.
+
+| | Full loader (features included) | Sampling only |
+| :--- | ---: | ---: |
+| **Training nodes (seeds) per second** | **10,387** | 12,956 |
+| Sampled nodes per second | 4.15M | 5.18M |
+| Sampled edges per second | 7.26M | 9.05M |
+| Epoch | 18.9 s | 15.2 s |
+| Batch p50 / p95 | 94 / 104 ms | 77 / 81 ms |
+| Load (arrays, `Data`, loaders) | 14.8 s | |
+| Peak memory | 9.5 GiB | |
+
+### Findings
+
+1. **HopGraph's sampling target is ≥ 5,193 seeds/s**: half of PyG's 10,387, on ogbn-papers100M within `memory_limit`. Papers100M has 45× more nodes than products, and its 57 GB of features don't fit in 16 GB. So the target asks for half of an in-memory sampler's throughput from data that mostly lives on disk.
+2. **Sampling is 80% of PyG's epoch**: 15.2 s of 18.9 s, and pyg-lib samples on one thread (an unrecorded `time` showed user time about equal to wall time). Gathering features (78.6M rows of 100 float32 per epoch, about 31 GB copied) adds 25%. A backend that samples in parallel can beat PyG's in-memory number even with slower feature access.
+3. **PyG's in-memory approach needs 9.5 GiB for 2 GB of arrays**: int64 `edge_index`, the CSC copy `NeighborLoader` builds, and the features. This is why papers100M can't use it on 16 GB, and why the target is relative to products rather than papers100M.
