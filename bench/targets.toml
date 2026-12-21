@@ -12,9 +12,8 @@
 #                                                           the measured one with its system swapped
 #                                                           (hopgraph-wcc-com-Orkut -> gapbs-wcc-com-Orkut;
 #                                                           a list tries each system in order)
-# Algorithm rows compare `reported.kernel_s`: algorithm time, without loading the graph. Rows
-# without checks compare against baselines that M0-34 adds; their checks come with
-# those scenarios. Memory and size bounds read PLAN's "GB" as GiB (2^30 bytes).
+# Algorithm rows compare `reported.kernel_s`: algorithm time, without loading the graph. Memory and
+# size bounds read PLAN's "GB" as GiB (2^30 bytes).
 
 [[target]]
 scenario = "Ingest, directed text edge list"
@@ -285,8 +284,12 @@ scenarios = []
 scenario = "GNN neighborhood sampling"
 dataset = "ogbn-papers100M, fan-out [15, 10, 5], batch 1,024"
 target = "≥ 50% of PyG's in-memory sampler throughput on ogbn-products; RSS within `memory_limit`"
-needs = "M5 GNN backend; PyG baseline (M0-34)"
+needs = "M5 GNN backend; baseline pyg-neighborloader-ogbn-products (M0-34)"
 scenarios = []
+checks = [
+  # seeds_per_s: training nodes per second through NeighborLoader, features included (bench/baselines/README.md)
+  { metric = "reported.seeds_per_s", min_ratio = 0.5, baseline = "pyg-neighborloader-ogbn-products" },
+]
 
 [[target]]
 scenario = "UI: open → overview rendered"

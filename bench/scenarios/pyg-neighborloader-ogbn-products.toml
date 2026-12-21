@@ -1,0 +1,24 @@
+# M0-34 baseline for PLAN.md Performance Targets: GNN neighborhood sampling, at least 50% of PyG's in-memory sampler throughput on ogbn-products.
+description = "PyG NeighborLoader epoch on ogbn-products: fan-out [15, 10, 5], batch 1,024, the 196,615 training nodes shuffled; with features, then sampling only; num_workers 0"
+system = "pyg"
+suites = ["baselines"]
+version_command = ["bench/.venv/bin/python", "bench/baselines/pyg_run.py", "--version"]
+command = ["bench/.venv/bin/python", "bench/baselines/pyg_run.py", "--graph", "{input.graph}", "--threads", "{threads}"]
+cache = ["warm"]
+reps = 3
+warmups = 0
+threads = 8
+timeout_s = 1800
+
+[artifacts.graph]
+path = "ogbn-products/pyg"
+files = ["manifest.json", "rowptr.npy", "col.npy", "x.npy", "y.npy", "train.npy"]
+from = ["ogbn-products/ogb"]
+build = "bench/.venv/bin/python bench/baselines/pyg_prepare.py"
+identity = "manifest.json"
+
+[work]
+edges = "ogbn-products"
+
+[expect]
+stdout_regex = '"batches": 193,'
