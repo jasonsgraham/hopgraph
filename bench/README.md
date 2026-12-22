@@ -16,6 +16,7 @@ The benchmark harness, scenarios, dataset scripts, and results history. It is bu
 | Neo4j GDS end-to-end baseline ([`baselines/`](baselines/README.md#neo4j-gds-community-edition-m0-32)) | M0-32 [#24](https://github.com/jasonsgraham/hopgraph/issues/24) |
 | Kùzu and LadybugDB baselines ([`baselines/`](baselines/README.md#kùzu-0113-and-ladybugdb-m0-33)) and Cypher oracles ([`oracles/`](oracles/README.md)) | M0-33 [#25](https://github.com/jasonsgraham/hopgraph/issues/25) |
 | PyG sampler baseline ([`baselines/`](baselines/README.md#pyg-neighborloader-m0-34)) | M0-34 [#26](https://github.com/jasonsgraham/hopgraph/issues/26) |
+| M0 acceptance report ([`acceptance/M0.md`](acceptance/M0.md)) | M0-44 [#34](https://github.com/jasonsgraham/hopgraph/issues/34) |
 
 ## Contract with CI
 
