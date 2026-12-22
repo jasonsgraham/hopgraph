@@ -6,9 +6,13 @@ Methods per OS (bench/harness.md, "Measurements"):
   exact lifetime peak `phys_footprint` of the root process, read from the zombie before it is
   reaped, combined with sampled footprints of any descendants. Linux: sampled `RssAnon + RssShmem`
   from /proc/<pid>/status, summed over the tree.
+  Windows: the job object's `PeakJobMemoryUsed`, the exact peak committed private memory of the
+  whole tree (commit, so memory a process commits but never touches counts too).
 - Counters are cycles and instructions. macOS: the kernel's per-task counters
   (`proc_pid_rusage` RUSAGE_INFO_V6, no root needed), exact for the root process. Linux:
-  `perf stat`, which counts the whole tree.
+  `perf stat`, which counts the whole tree. Windows: none (user mode has no per-process counters).
+- CPU time: `wait4` on macOS and Linux; the job object's accounting on Windows. Both cover the
+  whole tree.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from pathlib import Path
 
 MAC = sys.platform == "darwin"
 LINUX = sys.platform.startswith("linux")
+WINDOWS = sys.platform == "win32"
 
 
 @dataclass
@@ -290,8 +295,11 @@ def run(
     counters: bool = True,
     memory_limit: int | None = None,
 ) -> Measurement:
+    if WINDOWS:
+        return _run_windows(argv, env=env, cwd=cwd, stdout=stdout, stderr=stderr, timeout_s=timeout_s,
+                            interval_s=interval_s, counters=counters, memory_limit=memory_limit)
     if not (MAC or LINUX):
-        raise RuntimeError("the harness measures on macOS and Linux only")
+        raise RuntimeError("the harness measures on macOS, Linux, and Windows only")
     counter_info: dict = {"source": None, "complete": False, "reason": None}
     perf_out = None
     wrapped = list(argv)
@@ -402,3 +410,76 @@ def run(
         if problem or not counter_info["complete"]:
             counter_info["reason"] = problem or "perf reported no cycles or instructions"
     return m
+
+
+def _run_windows(
+    argv: list[str], *, env: dict[str, str], cwd: Path, stdout: Path, stderr: Path, timeout_s: float,
+    interval_s: float, counters: bool, memory_limit: int | None,
+) -> Measurement:
+    """`run` on Windows: the command runs in a job object (`win.Job`), which supplies the tree's
+    CPU time and peak memory, enforces the timeout and the memory limit by terminating the job,
+    and kills what is left when it closes."""
+    from harness import win
+
+    job = win.Job()
+    try:
+        with open(stdout, "wb") as out, open(stderr, "wb") as err:
+            start = time.perf_counter()
+            proc = subprocess.Popen(argv, env=env, cwd=cwd, stdout=out, stderr=err,
+                                    creationflags=win.CREATE_SUSPENDED)
+        try:
+            job.start(proc)
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+        timed_out = threading.Event()
+        over_limit = threading.Event()
+        stop = threading.Event()
+
+        def kill(flag: threading.Event) -> None:
+            flag.set()
+            job.terminate()
+
+        timer = threading.Timer(timeout_s, kill, args=(timed_out,))
+        timer.daemon = True
+        timer.start()
+        samples, max_active = 0, 1
+
+        def sample() -> None:
+            nonlocal samples, max_active
+            while not stop.is_set():
+                max_active = max(max_active, job.accounting().ActiveProcesses)
+                samples += 1
+                if memory_limit is not None and job.peak_memory() > memory_limit:
+                    kill(over_limit)
+                    return
+                stop.wait(interval_s)
+
+        sampler = threading.Thread(target=sample, name="job-sampler", daemon=True)
+        sampler.start()
+        try:
+            exit_code = proc.wait()
+            wall = time.perf_counter() - start
+        finally:
+            timer.cancel()
+            stop.set()
+            sampler.join()
+        acct = job.accounting()
+        return Measurement(
+            exit_code=exit_code,
+            timed_out=timed_out.is_set(),
+            memory_limit_hit=over_limit.is_set(),
+            wall_s=wall,
+            user_s=acct.TotalUserTime / 1e7,  # 100 ns units
+            sys_s=acct.TotalKernelTime / 1e7,
+            peak_rss_bytes=job.peak_memory(),
+            peak_rss_method="PeakJobMemoryUsed (job object: peak committed private memory of the tree, exact)",
+            rss_samples=samples,
+            max_processes=max_active,
+            counters={"source": None, "complete": False,
+                      "reason": "Windows gives user mode no per-process cycle or instruction counters"
+                      if counters else "disabled"},
+        )
+    finally:
+        job.close()

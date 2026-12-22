@@ -157,6 +157,8 @@ Scenarios run one after another, each with its 3 repetitions back to back. Repet
 
 To revisit when [#6](https://github.com/jasonsgraham/hopgraph/issues/6) provides the machines: Windows, and `ref-linux` (8 cores, NVMe) for the questions this 2-core, SATA machine can't settle: eviction costs at a higher core count, io_uring at deeper device queues, and the differences under 2× that finding 10 hides.
 
+The spike and the harness are ported to Windows ([spikes/csr/README.md](../../spikes/csr/README.md#use), [machines.md](../machines.md#windows-28)), so the Windows half needs only the machine. On Windows the `io-study` suite runs except the three `*-pread-prefetch` scenarios: Windows has no read-ahead request for a file handle, so `--prefetch` with `pread` is refused there. `--advice` maps to file-open hints rather than `madvise`, and the reports carry no major-fault counts.
+
 ## Reproducing
 
 ```console
