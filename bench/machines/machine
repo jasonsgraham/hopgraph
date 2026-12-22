@@ -4,15 +4,19 @@
     machine fingerprint [--data-dir DIR]                  JSON: stable specs + current state
     machine check [--profile acceptance|gate] [--data-dir DIR] [--need-gb N]
 
-`check` exits 1 if any rule fails, printing the command that fixes it. Linux and macOS only.
+`check` exits 1 if any rule fails, printing the command that fixes it. Linux, macOS, and Windows.
 Standard library only; Python 3.11+.
 """
 
 from __future__ import annotations
 
-__lazy_modules__ = ["argparse", "datetime", "glob", "json", "platform", "plistlib", "re", "shutil", "subprocess", "sysconfig"]
+__lazy_modules__ = [
+    "argparse", "ctypes", "datetime", "glob", "json", "platform", "plistlib", "re", "shutil", "subprocess",
+    "sysconfig",
+]
 
 import argparse
+import ctypes
 import datetime
 import glob
 import json
@@ -24,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -228,6 +233,120 @@ def linux_storage(data_dir: Path) -> dict:
 # ---------------------------------------------------------------------------------------------
 
 
+# Windows
+
+# Power plans that keep the CPU at full speed: High performance and Ultimate Performance.
+FAST_POWER_PLANS = {"8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c": "High performance",
+                    "e9a42b02-d5df-448d-aa00-03f14749eb61": "Ultimate Performance"}
+
+# One PowerShell call for everything CIM and the Storage, Defender, and service cmdlets report.
+# Enums are interpolated into strings: ConvertTo-Json would write their numbers.
+WINDOWS_QUERY = r"""
+$ErrorActionPreference = 'SilentlyContinue'
+$cs = Get-CimInstance Win32_ComputerSystem
+$os = Get-CimInstance Win32_OperatingSystem
+$cpu = @(Get-CimInstance Win32_Processor)
+$vol = Get-Volume -FilePath '{path}'
+$disk = $vol | Get-Partition | Get-Disk
+$pd = Get-PhysicalDisk | Where-Object DeviceId -eq "$($disk.Number)"
+$mp = Get-MpPreference
+[pscustomobject]@{
+  manufacturer = $cs.Manufacturer; model = $cs.Model; memory_bytes = $cs.TotalPhysicalMemory
+  os_name = $os.Caption; os_version = $os.Version; os_build = $os.BuildNumber
+  cpu_model = $cpu[0].Name; max_mhz = $cpu[0].MaxClockSpeed
+  physical_cores = ($cpu | Measure-Object NumberOfCores -Sum).Sum
+  logical_cpus = ($cpu | Measure-Object NumberOfLogicalProcessors -Sum).Sum
+  drive = "$($vol.DriveLetter)"; filesystem = "$($vol.FileSystemType)"
+  disk_model = $disk.FriendlyName; bus = "$($disk.BusType)"; media = "$($pd.MediaType)"
+  page_file_mb = (@(Get-CimInstance Win32_PageFileUsage) | Measure-Object AllocatedBaseSize -Sum).Sum
+  search_service = "$((Get-Service WSearch).Status)"
+  defender_realtime = if ($mp) { -not $mp.DisableRealtimeMonitoring } else { $null }
+  defender_exclusions = @($mp.ExclusionPath)
+} | ConvertTo-Json -Compress
+"""
+
+
+def windows_query(data_dir: Path) -> dict:
+    path = str(existing_dir(data_dir)).replace("'", "''")
+    out = run("powershell", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_QUERY.replace("{path}", path))
+    return json.loads(out) if out else {}
+
+
+def windows_fingerprint(data_dir: Path) -> tuple[dict, dict]:
+    q = windows_query(data_dir)
+    stable = {
+        "hardware_model": " ".join(filter(None, (q.get("manufacturer"), q.get("model")))) or None,
+        "os": {"name": q.get("os_name"), "version": q.get("os_version"), "build": q.get("os_build"),
+               "kernel": platform.version()},
+        "cpu": {
+            "model": (q.get("cpu_model") or platform.processor() or "").strip() or None,
+            "arch": platform.machine(),
+            "physical_cores": q.get("physical_cores") or 0,
+            "logical_cpus": q.get("logical_cpus") or os.cpu_count(),
+            "max_mhz": q.get("max_mhz"),
+        },
+        "memory_bytes": q.get("memory_bytes"),
+        "storage": {"data_dir_device": f"{q['drive']}:" if q.get("drive") else None,
+                    "filesystem": q.get("filesystem"), "disk_model": q.get("disk_model"),
+                    "bus": q.get("bus"), "media": q.get("media")},
+    }
+    plan = re.search(r"([0-9a-f]{8}-[0-9a-f-]{27})", run("powercfg", "/getactivescheme") or "", re.I)
+    exclusions = [e for e in q.get("defender_exclusions") or [] if e and not e.startswith("N/A")]
+    state = {
+        "power_plan": plan[1].lower() if plan else None,
+        "on_ac_power": windows_ac_power(),
+        "page_file_mb": q.get("page_file_mb") or 0,
+        "search_service": q.get("search_service") or None,
+        "defender_realtime": q.get("defender_realtime"),
+        # Only an elevated session may read Defender's exclusions; otherwise they come back "N/A".
+        "defender_exclusions": exclusions if exclusions or windows_elevated() else None,
+        "elevated": windows_elevated(),
+        "cpu_busy_percent": windows_cpu_busy_percent(),
+    }
+    return stable, state
+
+
+def windows_ac_power() -> bool | None:
+    class PowerStatus(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_uint8), ("BatteryFlag", ctypes.c_uint8),
+                    ("BatteryLifePercent", ctypes.c_uint8), ("SystemStatusFlag", ctypes.c_uint8),
+                    ("BatteryLifeTime", ctypes.c_uint32), ("BatteryFullLifeTime", ctypes.c_uint32)]
+
+    st = PowerStatus()
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st)):
+        return None
+    return {0: False, 1: True}.get(st.ACLineStatus)
+
+
+def windows_elevated() -> bool:
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
+def windows_cpu_busy_percent(seconds: float = 3) -> float | None:
+    """CPU busy over three seconds, as a percentage of all cores (GetSystemTimes; kernel time
+    includes idle time)."""
+    def times() -> tuple[int, int, int] | None:
+        idle, kernel, user = (ctypes.c_uint64() for _ in range(3))
+        ok = ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user))
+        return (idle.value, kernel.value, user.value) if ok else None
+
+    a = times()
+    time.sleep(seconds)
+    b = times()
+    if a is None or b is None:
+        return None
+    idle, total = b[0] - a[0], (b[1] - a[1]) + (b[2] - a[2])
+    return round(100 * (1 - idle / total), 1) if total else None
+
+
+def windows_excluded(data_dir: Path, exclusions: list[str]) -> bool:
+    d = str(existing_dir(data_dir)).lower().rstrip("\\") + "\\"
+    return any(d.startswith(e.lower().rstrip("\\") + "\\") for e in exclusions)
+
+
+# ---------------------------------------------------------------------------------------------
+
+
 def python_runtime() -> dict:
     """The interpreter's version and build: Python-level timings compare only between equal runtimes."""
     jit = getattr(sys, "_jit", None)
@@ -246,14 +365,17 @@ def fingerprint(data_dir: Path) -> dict:
         stable, state = mac_fingerprint(data_dir)
     elif system == "Linux":
         stable, state = linux_fingerprint(data_dir)
+    elif system == "Windows":
+        stable, state = windows_fingerprint(data_dir)
     else:
-        sys.exit(f"machine: unsupported OS {system}; benchmark machines run Linux or macOS")
+        sys.exit(f"machine: unsupported OS {system}; benchmark machines run Linux, macOS, or Windows")
     rustc = run("rustc", "--version")
     state |= {
         "data_dir": str(data_dir),
         "data_dir_free_bytes": shutil.disk_usage(existing_dir(data_dir)).free,
-        "load_average_1m": os.getloadavg()[0],
     }
+    if hasattr(os, "getloadavg"):
+        state["load_average_1m"] = os.getloadavg()[0]
     return {
         "taken_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
         "stable": stable,
@@ -270,7 +392,7 @@ def check(fp: dict, profile: str, need_bytes: int) -> list[tuple[str, str, str]]
         rows.append(("INFO" if ok is None else "PASS" if ok else "FAIL", name, "" if ok else fix))
 
     load_limit = 1.0
-    if "cpu_busy_percent" in st:  # macOS: the load average doesn't fall to 1.0 when idle
+    if "cpu_busy_percent" in st:  # macOS and Windows: no load average that falls to 1.0 when idle
         # Linux's load <= 1.0 allows one core's worth of other work; so does 100/cores percent.
         busy, limit = st["cpu_busy_percent"], round(100 / fp["stable"]["cpu"]["logical_cpus"], 1)
         rule(None if busy is None else busy <= limit,
@@ -298,6 +420,22 @@ def check(fp: dict, profile: str, need_bytes: int) -> list[tuple[str, str, str]]
         rule(st["perf_event_paranoid"] <= 1, f"perf_event_paranoid {st['perf_event_paranoid']} <= 1 (hardware counters)",
              "echo 1 | sudo tee /proc/sys/kernel/perf_event_paranoid")
         rule(st["on_ac_power"], "on AC power", "plug in the power adapter")
+    elif "power_plan" in st:  # Windows (bench/machines.md, Windows)
+        plan = FAST_POWER_PLANS.get(st["power_plan"], st["power_plan"])
+        rule(st["power_plan"] in FAST_POWER_PLANS, f"power plan is High or Ultimate Performance (now {plan})",
+             "powercfg /setactive SCHEME_MIN")
+        rule(st["on_ac_power"], "on AC power", "plug in the power adapter")
+        rule(st["page_file_mb"] == 0, f"no page file (now {st['page_file_mb']} MB)",
+             "System Properties > Advanced > Performance > Virtual memory: No paging file, then restart")
+        rule(st["search_service"] != "Running", "Windows Search service is stopped",
+             "Stop-Service WSearch; Set-Service WSearch -StartupType Disabled  # elevated PowerShell")
+        data = Path(st["data_dir"])
+        scanned = (None if st["defender_realtime"] is None or (st["defender_realtime"] and st["defender_exclusions"] is None)
+                   else not st["defender_realtime"] or windows_excluded(data, st["defender_exclusions"]))
+        rule(scanned, "Defender real-time scanning skips the data dir",
+             f"Add-MpPreference -ExclusionPath '{existing_dir(data)}'  # elevated PowerShell")
+        rule(st["elevated"], "session is elevated (cold runs purge the file cache)",
+             "run from an administrator shell (an administrator's SSH session is elevated)")
     else:  # macOS
         rule(st["power_source"] == "AC Power", f"on AC power (now {st['power_source']})", "plug in the power adapter")
         rule(st["low_power_mode"] is False, "Low Power Mode is off", "sudo pmset -a lowpowermode 0")

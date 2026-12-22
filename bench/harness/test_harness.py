@@ -16,7 +16,15 @@ from harness import cache, history, procs, runner, scenarios, targets
 MIB = 2**20
 
 
+# Windows has no per-file page-cache residency query, so cache state is unverified there.
+RESIDENCY = sys.platform != "win32"
+
+
 def can_drop_caches() -> bool:
+    if sys.platform == "win32":
+        from harness import win
+
+        return win.is_elevated()
     if sys.platform == "darwin":
         return subprocess.run(["sudo", "-n", "/usr/sbin/purge"], capture_output=True, check=False).returncode == 0
     return True  # Linux falls back to posix_fadvise(DONTNEED), which needs no privileges
@@ -46,7 +54,7 @@ class Measure(unittest.TestCase):
         data.write_bytes(os.urandom(MIB) * 128)
         code = textwrap.dedent(f"""
             import mmap, time
-            with open({str(data)!r}, "rb") as f, mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ) as m:
+            with open({str(data)!r}, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
                 total = sum(m[i] for i in range(0, len(m), 4096))
                 time.sleep(0.3)
         """)
@@ -131,6 +139,9 @@ class Cache(unittest.TestCase):
 
     def test_warm_makes_inputs_resident(self):
         cache.warm([self.tmp / "d"])
+        if not RESIDENCY:
+            self.assertIsNone(cache.resident_fraction([self.tmp / "d"]))
+            self.skipTest("no residency query on Windows")
         self.assertGreaterEqual(cache.resident_fraction([self.tmp / "d"]), cache.WARM_MIN)
         self.assertIsNone(cache.resident_fraction([self.tmp / "empty"]))
 
@@ -139,6 +150,8 @@ class Cache(unittest.TestCase):
         cache.warm([self.tmp / "d"])
         method = cache.drop([self.tmp / "d"])
         self.assertTrue(method)
+        if not RESIDENCY:
+            self.skipTest("no residency query on Windows; the purge itself ran")
         self.assertLessEqual(cache.resident_fraction([self.tmp / "d"]), cache.COLD_MAX)
 
 
@@ -247,7 +260,8 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(fields["inputs"]["edges"]["path"], "set/edges.txt")
         for rep in reps:
             self.assertEqual(rep["reported"], {"lines": 250000})
-            self.assertGreaterEqual(rep["inputs_resident"], cache.WARM_MIN)
+            if RESIDENCY:
+                self.assertGreaterEqual(rep["inputs_resident"], cache.WARM_MIN)
             self.assertAlmostEqual(rep["bytes_per_s"], 1_000_000 / rep["wall_s"])
         summary = history.summarize(reps)
         self.assertIn("reported.lines", summary)
@@ -290,7 +304,8 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(pin["identity"]["meta.json"], hashlib.sha256(b'{"nodes": 3}').hexdigest())
         self.assertEqual(pin["from"]["set/edges.txt"]["size"], 1_000_000)
         self.assertEqual(fields["work"], {"bytes": MIB + 12})
-        self.assertGreaterEqual(reps[0]["inputs_resident"], cache.WARM_MIN)
+        if RESIDENCY:
+            self.assertGreaterEqual(reps[0]["inputs_resident"], cache.WARM_MIN)
         (built / "adj.bin").unlink()
         with self.assertRaisesRegex(scenarios.ScenarioError, "lacks adj.bin .*build it with: make-graph"):
             scenarios.resolve(s, self.data)
@@ -309,7 +324,9 @@ class Scenarios(unittest.TestCase):
     def test_cold_run_starts_each_rep_uncached(self):
         s = scenarios.load(self.scenario(self.base().replace('cache = ["warm"]', 'cache = ["cold"]')))
         _, reps = runner.run_mode(s, "cold", self.data, log=lambda _m: None, raw_root=self.tmp / "raw")
-        self.assertTrue(all(r["inputs_resident"] <= cache.COLD_MAX for r in reps))
+        self.assertEqual(len(reps), 2)
+        if RESIDENCY:
+            self.assertTrue(all(r["inputs_resident"] <= cache.COLD_MAX for r in reps))
 
     def test_every_committed_scenario_loads(self):
         scenarios._lock = None

@@ -39,21 +39,23 @@ A Hetzner AX42 dedicated server (about €97/month plus setup, Nov 2026), rented
 
 `machine check` enforces these rules before every measured run. The harness refuses to record a result from a failing machine.
 
-| Rule | Linux | macOS |
-| :--- | :--- | :--- |
-| Idle | 1-minute load average ≤ 1.0 | CPU busy ≤ one core's worth (100 / cores %, 12.5% on 8 cores) over a 3-second sample: the load average stays near 2 on an idle Apple Silicon Mac |
-| Enough free space in the data directory (`--need-gb`) | ✓ | ✓ |
-| CPU governor `performance` on every core | ✓ | No control exposed |
-| Turbo/boost **on** for the `acceptance` profile, **off** for the `gate` profile | ✓ | No control exposed |
-| Swap off, so memory-limit runs fail instead of paging to swap | ✓ | Not enforced: macOS always has dynamic swap; peak RSS is the measured limit |
-| `perf_event_paranoid` ≤ 1, for hardware counters | ✓ | Not needed: counters come from `proc_pid_rusage` ([harness.md](harness.md#measurements)) |
-| On AC power | ✓ (if a battery exists) | ✓ |
-| Low Power Mode off, no thermal or performance warning | n/a | ✓ |
-| Spotlight indexing off for the data volume | n/a | ✓ |
+| Rule | Linux | macOS | Windows |
+| :--- | :--- | :--- | :--- |
+| Idle | 1-minute load average ≤ 1.0 | CPU busy ≤ one core's worth (100 / cores %, 12.5% on 8 cores) over a 3-second sample: the load average stays near 2 on an idle Apple Silicon Mac | As macOS, from `GetSystemTimes` |
+| Enough free space in the data directory (`--need-gb`) | ✓ | ✓ | ✓ |
+| CPU governor `performance` on every core | ✓ | No control exposed | Power plan High or Ultimate Performance |
+| Turbo/boost **on** for the `acceptance` profile, **off** for the `gate` profile | ✓ | No control exposed | Not enforced |
+| Swap off, so memory-limit runs fail instead of paging to swap | ✓ | Not enforced: macOS always has dynamic swap; peak RSS is the measured limit | No page file |
+| `perf_event_paranoid` ≤ 1, for hardware counters | ✓ | Not needed: counters come from `proc_pid_rusage` ([harness.md](harness.md#measurements)) | n/a: no counters ([harness.md](harness.md#measurements)) |
+| On AC power | ✓ (if a battery exists) | ✓ | ✓ |
+| Low Power Mode off, no thermal or performance warning | n/a | ✓ | n/a |
+| Spotlight indexing off for the data volume | n/a | ✓ | Windows Search service stopped |
+| Antivirus skips the data directory, so first reads aren't scanned | n/a | n/a | Defender real-time scanning off or the data dir excluded (checkable only from an elevated session) |
+| Elevated session, for cold runs | n/a | n/a | ✓ |
 
 **Profiles.** `acceptance` measures performance targets the way users run: turbo on, governor `performance`. `gate` is for the regression gate (M0-18), which compares instruction counts and wall time against `main`: turbo off for the lowest run-to-run noise. The gate runs only on `ref-linux`, because macOS exposes no frequency control.
 
-**Cold and warm cache.** Cold-cache runs drop the page cache first: `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches` on Linux, `sync; sudo purge` on macOS. The harness (M0-15) does this; the machine must allow it without a password prompt (see setup).
+**Cold and warm cache.** Cold-cache runs drop the page cache first: `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches` on Linux, `sync; sudo purge` on macOS. On Windows the harness empties every working set and the system file cache, writes modified pages back, and purges the standby list (what RAMMap's Empty menu does), which needs an elevated session. The harness (M0-15) does this; the machine must allow it without a password prompt (see setup). Windows has no query for which pages of a file are cached, so there, unlike on Linux and macOS, the harness can't verify the cache state it set up.
 
 ## Setup
 
@@ -88,6 +90,21 @@ $ echo "$USER ALL=(root) NOPASSWD: /usr/sbin/purge" | sudo tee /etc/sudoers.d/ho
 Turn off Apple Intelligence (System Settings → Apple Intelligence & Siri). Photos' media analysis has no setting, so stop it for the duration of a benchmark session with `launchctl disable gui/$(id -u)/com.apple.mediaanalysisd && launchctl kill TERM gui/$(id -u)/com.apple.mediaanalysisd`, and afterwards run `launchctl enable gui/$(id -u)/com.apple.mediaanalysisd`. Otherwise `spotlightknowledged`, `knowledgeconstructiond`, and `mediaanalysisd` keep two or three cores busy for hours after a reboot or a large file cleanup, and `machine check` fails the idle rule. This was observed on `ref-mac` in Dec 2026, with `mediaanalysisd` alone at 220% CPU in bursts.
 
 Keep the lid open on AC power, quit other applications, and pause Time Machine during runs.
+
+### Windows (#28)
+
+No Windows machine is in service yet ([#6](https://github.com/jasonsgraham/hopgraph/issues/6)). The harness and the CSR spike run on Windows 11, and CI runs both on GitHub's Windows runners. A machine needs Git for Windows, the Visual Studio Build Tools (MSVC), rustup, Python 3.12, and Tailscale. From an elevated PowerShell:
+
+```console
+> Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0; Set-Service sshd -StartupType Automatic; Start-Service sshd
+> New-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -Value 'C:\Program Files\Git\bin\bash.exe' -Force
+> powercfg /setactive SCHEME_MIN                                   # High performance
+> Stop-Service WSearch; Set-Service WSearch -StartupType Disabled  # no indexing
+> Add-MpPreference -ExclusionPath D:\hopgraph-data                 # the data directory; and the repository
+> bcdedit /set "{current}" truncatememory 0x400000000              # only if the machine has more than 16 GiB
+```
+
+Then turn the page file off (System Properties → Advanced → Performance → Virtual memory → No paging file), pause Windows Update for the session, and restart. Authorize the benchmark key for the administrator account in `C:\ProgramData\ssh\administrators_authorized_keys`: an administrator's SSH session is elevated, which cold runs need. The data directory must be on the internal NVMe drive. Copy built inputs (the CSR builds, `node_feat.f32`) there instead of rebuilding them.
 
 ## Reachability
 

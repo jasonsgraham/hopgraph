@@ -165,13 +165,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26]
+        os: [ubuntu-24.04, macos-26, windows-2025]
         python: ["3.11", "3.15t"]
         include:
           - { os: ubuntu-24.04, name: linux-x86_64 }
           - { os: macos-26, name: macos-arm64 }
+          - { os: windows-2025, name: windows-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash  # Git Bash on Windows
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -196,12 +200,12 @@ jobs:
           sudo apt-get install -y -qq "linux-tools-$(uname -r)" linux-tools-common > /dev/null || echo "perf packages unavailable"
           sudo sysctl -w kernel.perf_event_paranoid=1
           perf stat -e cycles,instructions -- true || echo "perf cannot count here"
-      - name: Harness tests (cold-cache tests use the runner's passwordless sudo)
+      - name: Harness tests (cold-cache tests use the runner's passwordless sudo, or its elevated session on Windows)
         run: python -m unittest discover -s bench/harness -t bench -v
       - name: Scenarios load and targets.toml matches PLAN.md
         run: |
-          bench/run --list
-          bench/report > /dev/null
+          python bench/run --list
+          python bench/report > /dev/null
       - name: Machine fingerprint has the stable fields
         run: |
           python bench/machines/machine fingerprint | tee fingerprint.json
@@ -232,6 +236,10 @@ jobs:
         platform:
           - { name: linux-x86_64, os: ubuntu-24.04 }
           - { name: macos-arm64, os: macos-26 }
+        # The CSR spike carries the I/O study, which runs on Windows too (#28, spikes/csr/src/os.rs).
+        include:
+          - { spike: csr, platform: { name: windows-x86_64, os: windows-2025 } }
+          - { spike: csr, platform: { name: windows-arm64, os: windows-11-arm } }
     runs-on: ${{ matrix.platform.os }}
     # The remote spike builds four cloud-client stacks (spikes/remote/README.md, build table).
     timeout-minutes: 40

@@ -2,10 +2,13 @@
 
 Cold: `sync`, then drop the whole page cache (`sudo -n purge` on macOS, `drop_caches` on Linux;
 bench/machines.md sets up passwordless sudo for exactly these). On Linux without that sudo rule,
-`posix_fadvise(POSIX_FADV_DONTNEED)` evicts the inputs' clean pages instead.
+`posix_fadvise(POSIX_FADV_DONTNEED)` evicts the inputs' clean pages instead. On Windows, an
+elevated session empties working sets and the system file cache, then purges the standby list
+(`win.purge_file_cache`).
 Warm: read every input once.
 Either way, `resident_fraction` measures the inputs' pages in the cache with mmap + mincore
-before each repetition, and the runner rejects a repetition whose cache state is wrong.
+before each repetition, and the runner rejects a repetition whose cache state is wrong. Windows
+has no per-file residency query, so there the state is not verified (`resident_fraction` is None).
 """
 
 from __future__ import annotations
@@ -44,6 +47,14 @@ def files(paths: list[Path]) -> list[Path]:
 
 def drop(paths: list[Path]) -> str:
     """Evicts the page cache; returns the method used."""
+    if sys.platform == "win32":
+        from harness import win
+
+        try:
+            win.purge_file_cache()
+        except PermissionError as e:
+            raise CacheError(f"{e} (bench/machines.md, Windows)") from e
+        return "empty working sets and system file cache, purge standby list"
     os.sync()
     if sys.platform == "darwin":
         r = subprocess.run(["sudo", "-n", "/usr/sbin/purge"], capture_output=True, encoding="utf-8", check=False)
@@ -109,7 +120,10 @@ def _resident_pages(libc, path: Path) -> tuple[int, int]:
 
 
 def resident_fraction(paths: list[Path]) -> float | None:
-    """Fraction of the inputs' pages in the page cache; None when the inputs are empty."""
+    """Fraction of the inputs' pages in the page cache; None when the inputs are empty or the OS
+    can't tell (Windows)."""
+    if sys.platform == "win32":
+        return None
     libc = _Libc().libc
     resident = total = 0
     for f in files(paths):
