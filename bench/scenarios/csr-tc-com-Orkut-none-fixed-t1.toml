@@ -1,0 +1,24 @@
+# Strong-scaling basis for PLAN's "Strong scaling, 1 → 8 threads" target (M0-42): the 1-thread run of csr-tc-com-Orkut-none-fixed.
+description = "csr-spike tc on com-Orkut, none order, fixed topology, mmap, 1 thread"
+system = "csr-spike"
+suites = ["scaling"]
+cache = ["warm"]
+reps = 3
+warmups = 1
+threads = 1
+timeout_s = 1200
+command = ["{repo}/spikes/csr/target/release/csr-spike", "run", "--graph", "{input.graph}", "--kernel", "tc", "--io", "mmap", "--encoding", "fixed", "--threads", "{threads}"]
+version_command = ["git", "-C", "{repo}", "log", "-1", "--format=csr-spike %h", "--", "spikes/csr"]
+
+[artifacts.graph]
+path = "csr/com-Orkut/none"
+files = ["meta.json", "both.offsets", "both.fixed"]
+from = ["com-Orkut/com-orkut.ungraph.txt"]
+build = "spikes/csr/target/release/csr-spike build --input $HOPGRAPH_DATA/com-Orkut/com-orkut.ungraph.txt --out $HOPGRAPH_DATA/csr/com-Orkut/none --undirected"
+identity = "meta.json"
+
+[work]
+edges = "com-Orkut"
+
+[expect]
+stdout_regex = "\"triangles\":627584181\\b"
