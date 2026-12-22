@@ -107,7 +107,7 @@ A run is appended to the history only if all of these hold, so every recorded re
 
 ## Targets and report
 
-[`targets.toml`](targets.toml) has one `[[target]]` per row of PLAN.md's Performance Targets table, with the row's three cells verbatim. The harness tests fail when the two drift apart, so M0-42's recalibration edits both. Each target lists the `scenarios` that measure it, the `cache` mode compared, and machine-checkable `checks`: absolute bounds on a summary metric, or a ratio to a baseline's median, optionally from another machine (`baseline_machine = "secondary"` for the 64 GB NetworKit comparisons). The baseline is a named scenario (`baseline`), or, for rows that cover many algorithms and datasets, the scenario named like the measured one with its system swapped (`baseline_system = "gapbs"`: `hopgraph-wcc-com-Orkut` is compared with `gapbs-wcc-com-Orkut`). Algorithm rows compare `reported.kernel_s`. The algorithm baselines and their coverage of the catalog are in [`baselines/`](baselines/README.md) (M0-31).
+[`targets.toml`](targets.toml) has one `[[target]]` per row of PLAN.md's Performance Targets table, with the row's first three cells verbatim. The harness tests fail when the two drift apart. Each target lists the `basis` runs it was calibrated from (M0-42; the tests check that each is recorded and PLAN's Basis column summarizes them), the `scenarios` that measure it, the `cache` mode compared, and machine-checkable `checks`: absolute bounds on a summary metric, or a ratio to a baseline's median, optionally from another machine (`baseline_machine = "secondary"` for the 64 GB NetworKit comparisons). The baseline is a named scenario (`baseline`), or, for rows that cover many algorithms and datasets, the scenario named like the measured one with its system swapped (`baseline_system = "gapbs"`: `hopgraph-wcc-com-Orkut` is compared with `gapbs-wcc-com-Orkut`). Algorithm rows compare `reported.kernel_s`. Memory and size bounds are in GiB (2^30 bytes). The cache mode is warm except where the basis was measured cold: ingest against Kùzu, reopen, larger-than-RAM feature fetch, and the 16 GB PageRank and WCC rows. The algorithm baselines and their coverage of the catalog are in [`baselines/`](baselines/README.md) (M0-31).
 
 `bench/report` prints, per target and machine, **pass**, **FAIL**, **no result** (a scenario exists but hasn't run there), or the milestone a scenario needs. Below that, it prints the latest run of every scenario.
 
@@ -122,9 +122,7 @@ They cover memory measurement (a child's touched memory is counted, mapped file 
 ## Open questions
 
 1. **Linux counters on `ref-linux`.** They are implemented and unit-tested, but they're measured end to end only once the machine exists (#6). GitHub's Linux runners usually lack a usable PMU.
-2. **Cache mode for targets that don't name one**: warm for now, except "Reopen to first query (cold)". M0-42 confirms this per target.
-3. **"GB" in targets** is read as GiB (2^30 bytes) in `targets.toml`, matching the 16 GB (2^34 bytes) machine. M0-42 confirms this.
-4. **Process-tree counters on macOS** cover only the root process. Scenarios should `exec` the measured program directly, not through a shell or launcher.
+2. **Process-tree counters on macOS** cover only the root process. Scenarios should `exec` the measured program directly, not through a shell or launcher.
 
 ## Differences from PLAN.md and M0-TASKS.md
 
