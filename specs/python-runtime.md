@@ -186,6 +186,8 @@ def executor_kind() -> str:
 
 ## Differences from architecture.md
 
+Resolved in architecture.md by M0-43 ([#33](https://github.com/jasonsgraham/hopgraph/issues/33)); kept as the record of what changed:
+
 | Architecture | This spec | Resolution |
 | :--- | :--- | :--- |
 | §6.3: "one build serves every Python version" | The same wheel also serves free-threaded 3.14t and newer, tested with the GIL disabled; the package is thread-safe without the GIL | Add free-threaded support to §6.3 |

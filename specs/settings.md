@@ -44,7 +44,7 @@ Out of scope:
 | `simd_tier` | enum | Highest tier the CPU supports | Tiers at or below the detected tier | session | M1 |
 | `cache_directory` | path | Platform cache directory | A writable directory, or one that can be created | call | M4 |
 | `decoded_cache` | enum | `auto` | `auto`, `off` ([decision 0009](../decisions/0009-topology-encoding.md)) | session | M5 |
-| `ui_element_budget` | integer | 50,000 | 100–1,000,000 (upper bound provisional, M0-23) | session | M6 |
+| `ui_element_budget` | integer | 50,000 | 100–200,000 | session | M6 |
 | `durability` | enum | `full` | `full`, `relaxed` | session | M7 (1.0) |
 
 A setting doesn't exist before the milestone it ships in: naming it earlier fails with `setting_unknown`.
@@ -65,7 +65,7 @@ The most worker threads the session's operations (queries, ingest, algorithms) r
 
 - **Available CPUs** is the number of logical CPUs the process may use: the affinity mask, capped by the cgroup CPU quota on Linux rounded up to a whole CPU, and the job-object limit on Windows. On machines with performance and efficiency cores, all count.
 - Values above the available CPUs are accepted, with the warning `threads_above_available`.
-- How worker threads are pooled across sessions is the morsel scheduler's choice (decision M0-22). The contract is only that one session never runs more than `threads` workers at once.
+- How worker threads are pooled across sessions is the morsel scheduler's choice ([decision 0003](../decisions/0003-morsel-scheduler.md)). The contract is only that one session never runs more than `threads` workers at once.
 - Algorithms (architecture §4.2), ingest, and queries accept a per-call `threads` override.
 
 #### `temp_directory`
@@ -127,7 +127,7 @@ Whether iterative algorithms decode a compressed partition once into a fixed-wid
 
 #### `ui_element_budget`
 
-The most nodes plus edges the explorer server sends to the browser for one view (architecture §7.2). The server enforces it, and requests that would exceed it get capped results with the overflow reported. The upper bound is provisional until M0-23 measures the renderer at scale.
+The most nodes plus edges the explorer server sends to the browser for one view (architecture §7.2). The server enforces it, and requests that would exceed it get capped results with the overflow reported. The upper bound is the largest size the renderer spike measured: cosmos.gl held 60 fps at 200,000 elements on the M2 and on a 2012 HD 4000 ([decision 0007](../decisions/0007-graph-renderer.md)). Raising it once larger sizes are measured is a compatible change.
 
 #### `durability`
 
@@ -263,14 +263,14 @@ $ echo $?
 ## Open questions
 
 1. **Process-wide memory budget** (PY, STOR): should a process with several sessions share one budget, as DuckDB instances don't? Per-session limits are simple but let sessions oversubscribe together. Decide before M4, when the default connection makes several sessions per process common.
-2. **Remote I/O settings** (INFRA): timeouts, retry counts, and concurrency for remote inputs (architecture §2.2). Decide with the remote I/O client (M0-25).
+2. **Remote I/O settings** (INFRA): timeouts, retry counts, and concurrency for remote inputs (architecture §2.2). Decide in M2 with the remote readers; [decision 0006](../decisions/0006-remote-io-client.md) chose the client (object_store).
 3. **SIMD tier definitions** (STOR, QRY): the feature sets above are provisional until the M1 kernels exist; SVE on arm64 is post-1.0.
 4. **Relaxed durability interval** (STOR): a fixed 100 ms, or a `durability_interval` setting? Decide in M7.
 5. **Write-path thresholds** (STOR): the Delta-Tier checkpoint size, the compaction tombstone ratio, and the patch share that triggers materialization (architecture §1.4G, §5.5) may become settings in M7. They will be added to this spec then.
 
 ## Differences from architecture.md
 
-To be resolved in architecture.md by M0-43:
+Resolved in architecture.md by M0-43 ([#33](https://github.com/jasonsgraham/hopgraph/issues/33)); kept as the record of what changed:
 
 | Architecture | This spec | Resolution |
 | :--- | :--- | :--- |

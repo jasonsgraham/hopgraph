@@ -290,7 +290,7 @@ Used from an ingest spec as `{"path": "parcels.geojson", "role": "nodes", "forma
 
 ## Differences from architecture.md
 
-To be resolved in architecture.md by M0-43:
+Resolved in architecture.md by M0-43 ([#33](https://github.com/jasonsgraham/hopgraph/issues/33)); kept as the record of what changed:
 
 | Architecture | This spec | Resolution |
 | :--- | :--- | :--- |

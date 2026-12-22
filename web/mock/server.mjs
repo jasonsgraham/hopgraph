@@ -100,7 +100,7 @@ function parseSetting(name, value) {
   };
   switch (name) {
     case "threads": return integer(1, 4096);
-    case "ui_element_budget": return integer(100, 1_000_000);
+    case "ui_element_budget": return integer(100, 200_000);
     case "progress": {
       const v = text.toLowerCase();
       if (!["auto", "on", "off"].includes(v)) throw bad("one of auto, on, off");

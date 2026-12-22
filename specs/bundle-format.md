@@ -114,7 +114,7 @@ A writer uses the sparse form when its data would take at most a quarter of the 
   - **Words.** Section 2 (`section_b`) holds the packed gaps in words of `node_id_width` bits (W). A block takes 4 × `bits` words and stores its 128 gaps in four interleaved lanes, as in BitPacker4x: gap 4k + j (k = 0..31, lane j = 0..3) occupies bits [k·`bits`, (k + 1)·`bits`) of lane j's bit stream. Bit p of lane j's stream is bit (p mod W) of word 4·⌊p / W⌋ + j. A lane-word unpack is therefore one shift-and-mask on four adjacent words: one 128-bit SIMD operation for W = 32.
   - **Reading node u's list.** Find block ⌊start(u) / 128⌋ and decode it. Then: the entry at `start(u)` is `first` if it starts the block, otherwise u + unzigzag(gap). Each further entry adds its gap to the previous one, continuing into following blocks, where a block-start entry takes `first` instead. Earlier nodes' entries in a shared block are never needed.
 
-  A writer asked for `compressed` writes a partition `fixed` instead when the compressed file wouldn't be smaller (architecture §1.1). The encoding is per file, so a bundle can mix them. Which encoding ingest uses by default is the `topology_encoding` setting, decided by M0-41: M0-35 recommends `fixed`, with `compressed` for topologies that approach `memory_limit`.
+  A writer asked for `compressed` writes a partition `fixed` instead when the compressed file wouldn't be smaller (architecture §1.1). The encoding is per file, so a bundle can mix them. Ingest writes `fixed` unless the ingest spec's `topology_encoding` asks for `compressed`, which is meant for topologies that approach `memory_limit` ([decision 0009](../decisions/0009-topology-encoding.md)).
 
 #### Topology: edge IDs (`.eid`)
 
@@ -374,7 +374,7 @@ session with db.ui().
 
 ## Differences from architecture.md
 
-To be resolved in architecture.md by M0-43:
+Resolved in architecture.md by M0-43 ([#33](https://github.com/jasonsgraham/hopgraph/issues/33)); kept as the record of what changed:
 
 | Architecture | This spec | Resolution |
 | :--- | :--- | :--- |

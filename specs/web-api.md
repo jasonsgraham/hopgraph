@@ -356,7 +356,7 @@ $ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: applicatio
 
 ## Differences from architecture.md
 
-To be resolved in architecture.md by M0-43:
+Resolved in architecture.md by M0-43 ([#33](https://github.com/jasonsgraham/hopgraph/issues/33)); kept as the record of what changed:
 
 | Architecture | This spec | Resolution |
 | :--- | :--- | :--- |

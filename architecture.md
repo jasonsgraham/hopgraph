@@ -38,33 +38,39 @@ Most databases use a proprietary format that requires a full import of everythin
 
 ### 1.0 The Bundle
 
-A database is a directory, `name.hop/`:
+A database is a directory, `name.hop/`. The byte-level layout, the commit protocol, and the locking rules are in [specs/bundle-format.md](specs/bundle-format.md).
 
 | Entry | Contents |
 | :--- | :--- |
-| `MANIFEST` | Format version, current generation number, and checksums of that generation's files. Replaced atomically (write a temp file, `fsync`, rename) |
+| `MANIFEST` | Two fixed-size commit slots, each naming a generation with its format version, a commit counter, and the checksum of that generation's `manifest.json`. A commit overwrites the non-current slot in place; the valid slot with the higher counter is current |
+| `gen-N/manifest.json` | The generation's complete file list, with each file's size and checksum, its physical ID widths, and the operation that wrote it |
 | `gen-N/topology/` | One set of files per partition: directory (offsets or sparse directory), encoded neighbors, optional edge IDs |
-| `gen-N/nodes/`, `gen-N/edges/` | Native property columns as uncompressed Arrow IPC files, one per column |
-| `gen-N/ids/` | Logical→physical index and physical→logical column (§1.2) |
-| `gen-N/catalog`, `gen-N/stats` | Catalog (§1.5) and planner statistics |
-| `gen-N/labels/` | One Roaring bitset per label; tombstone bitsets |
-| `gen-N/attached` | Registry of external files: path, size, modification time, and a footer/header fingerprint. It belongs to the generation, so attach changes and `refresh` commit atomically with it |
-| `gen-N/specs/` | Every ingest spec applied so far, in order, with the fingerprints of its input files. It is carried forward (hard-linked) into each new generation and used by `rebuild` (§6.7) |
+| `gen-N/nodes/`, `gen-N/edges/` | Native property columns as uncompressed Arrow IPC files, one per column segment |
+| `gen-N/ids/` | Logical→physical index and physical→logical column per namespace (§1.2) |
+| `gen-N/catalog.json`, `gen-N/stats.arrow` | Catalog (§1.5) and planner statistics |
+| `gen-N/labels/`, `gen-N/tombstones/` | One Roaring bitset per label; tombstone bitsets |
+| `gen-N/attached.json` | Registry of external files: path, size, modification time, and a fingerprint. It belongs to the generation, so attach changes and `refresh` commit atomically with it |
+| `gen-N/specs/` | Every ingest spec applied so far, in order, with the fingerprints of its input files. Each new generation references the earlier specs and adds its own; `rebuild` uses them (§6.7) |
 | `wal/` | Write-ahead log segments since the generation's checkpoint (§5) |
-| `LOCK` | Advisory lock: one read-write process, or any number of read-only processes |
+| `tmp/` | Spill files of read-write sessions, one subdirectory per session (§6.5). Outside every generation |
+| `rejects/` | Rejected input rows, `rejects/gen-N/<input>.csv` (§2.6). Outside every generation |
+| `LOCK` | Advisory writer lock and the holder's PID, program, host, and start time |
 
-- **Generations**: Every bulk change writes a complete new generation (unchanged files are hard-linked or referenced from the previous one), then switches `MANIFEST`. Bulk changes are:
+File names inside a generation use only lowercase ASCII, digits, `-`, and `.`; labels, types, namespaces, and properties appear as catalog IDs, so any name works on case-insensitive filesystems and on Windows. Binary topology and ID-index files start with a 64-byte header, and every data section starts at a multiple of 64 bytes.
+
+- **Generations**: Every bulk change writes the new files of a new generation into `gen-N/`, writes its `manifest.json`, which references unchanged files where they already are in older `gen-M/` directories (never copied or hard-linked, so exFAT and FAT32 work), and then commits by overwriting the non-current `MANIFEST` slot. Bulk changes are:
   - ingest and append ingest (§2.5), including generator output written into a bundle (§4.7);
   - `materialize` (§1.4C) and `refresh` (attached-file safety, below);
   - algorithm `write` results (§4.2) and persisted derived relationship types and edge splits (§4.4);
   - checkpoint and compaction (§5.5).
 
-  A generation write needs the read-write lock but not the WAL, so everything except checkpoint and compaction is available from 0.1. A crash at any point leaves the old generation intact. Readers that opened the old generation keep it until they close.
-- **Reclamation**: An old generation is deleted once no open snapshot references it. On Windows, mapped files can't be deleted, so reclamation is deferred until the mappings close.
-- **Attached-file safety**: On open, every attached file's fingerprint is checked. A changed file makes its virtual columns unavailable, with an error that names the file and suggests `refresh` (re-validate the file and rebuild what depends on it).
-- **Lock conflicts**: When another process holds the read-write lock, open fails with an error naming that process (PID and program) and suggesting `read_only=True`, or starting the explorer from the holding session (`db.ui()`).
-- **Integrity**: The manifest stores a checksum per file. Open verifies only the manifest (keeping instant open); `hopgraph verify` checks every file, and checkpoint verifies the files it writes. Pages are not checksummed on each access, because mmap offers no hook for that.
-- **Versioning**: The manifest's format version gates compatibility. Before 1.0 there is no stability promise, and `dump`/`restore` and `rebuild` (§6.7) carry data across versions. From 1.0 onward an older-format bundle is upgraded by `hopgraph migrate`.
+  A generation write needs the writer lock but not the WAL, so everything except checkpoint and compaction is available from 0.1. A crash at any point leaves the old generation current, and a torn slot write is detected by the slot's checksum. Readers that opened the old generation keep it until they close.
+- **Pins and reclamation**: A process pins each generation it reads with a shared advisory lock on that generation's `manifest.json`. Only the writer deletes files: after each commit it takes an exclusive lock on each older manifest it can, and deletes every file that neither the current generation nor a pinned one references. Reclamation is therefore per file, not per directory. On Windows a mapped file can't be deleted, so deletion is retried by later reclamations.
+- **Attached-file safety**: On open, every attached file's size, modification time, and fingerprint are checked. A changed file makes its virtual columns unavailable, with an error that names the file and suggests `refresh` (re-validate the file and rebuild what depends on it).
+- **Locking**: At most one read-write process, plus any number of read-only processes at the same time, each pinning the generation it opened. When another process holds the writer lock, a read-write open fails with an error naming that process (PID, program, host) and suggesting `read_only=True`, or starting the explorer from the holding session (`db.ui()`). The OS releases the lock when a process exits, so a crash never leaves a bundle locked.
+- **Integrity**: Each generation manifest stores an XXH3-128 checksum per file, and an attached file's fingerprint is the XXH3-128 of its size and first and last MiB. Open verifies only the root slots and the manifest (keeping instant open); `hopgraph verify` checks every file, and checkpoint verifies the files it writes. Pages are not checksummed on each access, because mmap offers no hook for that.
+- **Filesystems**: Local filesystems (APFS, ext4, XFS, Btrfs, ZFS, NTFS, ReFS, exFAT, FAT32) are supported. Network filesystems are read-only, because advisory locks and mmap coherence are unreliable across clients. FAT32's 4 GiB file limit fails large columns with `file_too_large`.
+- **Versioning**: The format version in each slot and manifest gates compatibility. Before 1.0 there is no stability promise, and `dump`/`restore` and `rebuild` (§6.7) carry data across versions. From 1.0 onward an older-format bundle is upgraded by `hopgraph migrate`.
 
 ### 1.1 The Topology Store: "Dual-State" CSR
 
@@ -97,12 +103,14 @@ A typed pattern (`-[:produces|consumes]->`) opens only the named partitions; an 
 | Directed type, edge properties imported | `in` partition only; `out` IDs stay implicit |
 | Undirected type with edge properties, any type loaded from an attached edge file, or any type extended by append ingest | Every partition |
 
-**Neighbor encoding.** Neighbor lists are delta-encoded and bit-packed in blocks of 128 entries. Each block header records its first neighbor ID and bit width.
+**Neighbor encoding.** Each partition's neighbor file uses one of two encodings, chosen per file ([decision 0009](decisions/0009-topology-encoding.md); byte layouts in [specs/bundle-format.md](specs/bundle-format.md#binary-files)):
 
-- Example: node 0 connects to `[100, 102, 105]`; the block stores base `100` and deltas `[2, 3]` in 2 bits each.
-- Sequential scans decode whole blocks with SIMD; the "check edge" operation (§3.1) binary-searches the block headers, then decodes one block.
-- Edge IDs aren't sorted, so they are bit-packed to the bundle's ID width without delta encoding.
-- Low-degree nodes share blocks. Ingest writes `fixed` by default (`topology_encoding`, [decision 0009](decisions/0009-topology-encoding.md)); `compressed` is the option for topologies that approach `memory_limit`, and falls back to fixed-width IDs per partition when compression would not save space (§4.5). The byte layouts of both are in [specs/bundle-format.md](specs/bundle-format.md#binary-files).
+- **`fixed`** (the default `topology_encoding`): the sorted neighbor IDs at the bundle's ID width, GAPBS's layout. The "check edge" operation (§3.1) binary-searches the node's list.
+- **`compressed`**, for topologies that approach `memory_limit`: the entry stream is cut into blocks of 128 entries, so low-degree nodes share blocks. Each entry is stored as a gap: the first entry of a node's list as `zigzag(v − u)` relative to its source node `u` (so a list can start mid-block), later entries as the difference from the previous one. Gaps are bit-packed at the block's width in four interleaved lanes of ID-width words, which SIMD unpacks directly. Each 16-byte block header records the block's first absolute neighbor ID, its word offset, and its bit width.
+  - Example: node 0 connects to `[100, 102, 105]` and node 1 to `[3, 7]`. One block holds the gaps `0` (the header stores 100), `2`, `3`, `4` (`zigzag(3 − 1)`), `4`, padded with zeros, at 3 bits each.
+  - Sequential scans decode whole blocks; "check edge" binary-searches the block headers, then decodes one block.
+  - A writer asked for `compressed` writes a partition `fixed` when compression would not make it smaller (§4.5).
+- **Edge IDs** aren't sorted, so they are a plain array at the bundle's edge-ID width, aligned with the neighbors.
 
 **Integer width.** Each bundle uses u32 node IDs when the node count fits and u64 otherwise, and does the same for edge IDs. Kernels are generic over the width, so one binary serves both.
 
@@ -123,15 +131,15 @@ A background task folds the Delta Tier into a new generation's Static partitions
 
 Traversal uses **physical IDs** (dense array indexes); users see **logical IDs** (an integer, a string, a UUID, a `uri`).
 
-- **Assignment**: Each node file gets a contiguous physical-ID range in file order (multiple files are concatenated), so row $r$ of an attached node file is physical ID $base_f + r$. The file's fixed label and its columns cover exactly that range (invariant 1). Endpoints that appear only in edge or adjacency files get IDs after all node-file rows, as one more range per namespace. Edge IDs follow §1.1.
-- **ID namespaces**: Logical IDs are unique within a namespace. By default all node files share one namespace. A node file can declare its own, normally named after its label, so `Paper 0` and `Author 0` are different nodes, as with Kùzu's per-table primary keys. Edge files name the namespace of each endpoint (§2.1), and the ID index is keyed by (namespace, logical ID).
+- **Assignment**: Each node file gets a contiguous physical-ID range in file order (multiple files are concatenated in sorted path order), so row $r$ of an attached node file is physical ID $base_f + r$. The file's fixed label and its columns cover exactly that range (invariant 1). Endpoints that appear only in edge or adjacency files (**implicit nodes**) get IDs after all node-file rows, as one more range per namespace, ordered by logical ID (integers numerically, strings by UTF-8 bytes) so the numbering doesn't depend on the thread count. Edge IDs follow §1.1.
+- **ID namespaces**: Logical IDs are unique within a namespace. By default all node files share one namespace. A node file can declare its own, normally named after its label, so `Paper 0` and `Author 0` are different nodes, as with Kùzu's per-table primary keys. Edge files name the namespace of each endpoint (§2.1), and the ID index is keyed by (namespace, logical ID). Each namespace has four options in the ingest spec ([specs/ingest-spec.md](specs/ingest-spec.md#namespaces)): `id_type` (`int64`, `uint64`, or `string`), `id_property` (the property name queries use for the logical ID), `implicit_label` (the label of implicit nodes and the default label of the namespace's node files: `Node` for the default namespace, the namespace's name otherwise, or none), and `dense_ids` (`auto`, or `off` to always build the dictionary).
 - **Dense-integer fast path**: When a namespace's logical IDs are non-negative integers and the largest is at most twice the distinct count (common for edge lists numbered `0..N`), the physical ID is the namespace's range start plus the logical ID. Unused IDs are excluded by an "absent" bitset that works like a tombstone, and no dictionary is built. File-order assignment then does not apply: an attached node file keeps invariant 1 only if its IDs are consecutive (row $r$ has ID $first + r$), which ingest checks. Otherwise that file's properties are imported (scattered into ID order).
 - **Reordering** (ingest option `reorder`, §4.5): Ingest may renumber the nodes of a namespace for cache locality (e.g. by degree or BFS order) instead of using file order. It is available only when no attached node file pins positions; it disables the identity mapping of the dense-integer fast path, which then persists a compact `logical_of` array.
 - **Dictionary path**: Otherwise ingest builds the dictionary out of core (§2.5). The bundle persists:
   - `logical_of`: an Arrow column, physical→logical (O(1) by offset).
-  - `physical_of`: a memory-mapped on-disk hash table, logical→physical, opened without loading it into RAM.
+  - `physical_of`: a memory-mapped on-disk hash table, logical→physical, opened without loading it into RAM. It uses linear probing over (tag, physical ID) slots hashed with XXH3-64; keys aren't stored, and a tag hit is confirmed through `logical_of`.
 - **Stability**: A deleted node is tombstoned; its physical ID isn't reused (invariant 5). Compaction (§5.5) can renumber native data densely and rewrites the ID index; attached rows keep their IDs.
-- **Exposure**: Results carry logical IDs by default. In Cypher, the logical ID is the property named after the source ID column (default `id`). An equality on it within one namespace plans as `IdLookup`; for example, in `(p:Paper {id: 42})` the label `Paper` names the namespace. Physical IDs are available for advanced use (e.g. building tensors) and are documented as valid only until the next compaction.
+- **Exposure**: Results carry logical IDs by default. In Cypher, the logical ID is the namespace's `id_property` (default: the node file's ID column name, else `id`). An equality on it within one namespace plans as `IdLookup`; for example, in `(p:Paper {id: 42})` the label `Paper` names the namespace. Physical IDs are available for advanced use (e.g. building tensors) and are documented as valid only until the next compaction.
 - **Dense IDs**: Node and edge physical IDs are both dense, so visited sets, parent arrays, labels, and tombstones are plain bitsets and arrays.
 
 ### 1.3 I/O and the Memory Budget
@@ -142,7 +150,7 @@ By default HopGraph runs no buffer pool for its own files; it hands paging to th
 - **Instant open**: Opening maps files and reads the manifest and catalog; nothing is deserialized.
 - **Memory pressure**: Mapped bundle files are read-only, so the OS drops their pages without writing them back.
 - **Prefetch hints**: Sequential algorithm scans use `madvise`-style hints (or the platform's equivalent) for read-ahead; random traversals hint random access.
-- **Memory limit**: `memory_limit` (default 75% of physical RAM) caps engine allocations: hash tables, sort buffers, ingest buffers, algorithm working arrays, the decoded-topology cache (§4.5), and the virtual-column page cache (§1.4C). Operators that can exceed it spill to `temp_directory` (§6.5): inside the bundle for read-write opens, and the OS temp dir for read-only opens and temporary databases. An operation that can't spill fails with an error that names the setting, never with a crash from running out of memory.
+- **Memory limit**: `memory_limit` (default 75% of available memory, §6.5) caps engine allocations: hash tables, sort buffers, ingest buffers, algorithm working arrays, the decoded-topology cache (§4.5), and the virtual-column page cache (§1.4C). Operators that can exceed it spill to `temp_directory` (§6.5): inside the bundle for read-write opens, and the OS temp dir for read-only opens and temporary databases. An operation that can't spill fails with an error that names the setting, never with a crash from running out of memory.
 - **I/O mode** (`io_mode` setting, [decision 0008](decisions/0008-io-mode.md)): `mmap`, the only mode in v0, maps bundle and attached files. The M0 I/O study (bench/studies/io-mode.md) found that the costs which motivate a buffer pool of the engine's own come from synchronous faults and read-around, not from mapping, so the mmap path carries rules instead of a second mode:
   - **Random access** (neighbor lists, feature columns) maps with `MADV_RANDOM` or the platform's equivalent, and asks for a whole k-hop frontier or row batch with `MADV_WILLNEED` before reading it. Without these hints Linux read random rows 21× slower.
   - **A sequential scan of a file larger than free memory** uses positioned reads with read-ahead through the same page cache, 1.8–3.3× faster than faulting it in. Scans that fit read through the map.
@@ -223,7 +231,7 @@ Consider `MATCH (n:User) WHERE n.age > 21 AND n.city = 'Austin'`:
 
 #### F. Messy Data and Schema Evolution
 
-- **Typed columns**: Ingest infers Arrow types per column (§2.3). Mixed values fall back to string, with a warning that names the column.
+- **Typed columns**: Ingest infers Arrow types per column (§2.3). Integer columns take the narrowest width that holds every value; when later rows need it, an integer column widens to `float64`, and other mixed values fall back to string, with a warning that names the column.
 - **Overflow JSON** (writes, from 1.0): Properties written with keys outside the typed columns go into a per-store binary JSON column, so schema-less writes don't break columnar alignment.
 - **Hardening**: An overflow key or string column can be promoted to a typed column at the next checkpoint: start like a DataFrame, harden like a database.
 
@@ -279,7 +287,7 @@ CsrPartition {
     direction: Direction
     # Dense: offsets[i] = start of node i's entries. Sparse: sorted (source_id, offset) pairs.
     directory: DenseOffsets(MemSlice) | Sparse(MemSlice)
-    neighbors: MemSlice                # blocked delta + bit-packed neighbor physical IDs
+    neighbors: Fixed(MemSlice) | Compressed(headers: MemSlice, words: MemSlice)   # §1.1, per file
     edge_ids: Option<MemSlice>         # present only when required (§1.1)
 }
 
@@ -407,18 +415,23 @@ Every input file has one role. Any combination of roles is valid as long as some
 
 The combined forms the requirements name ("edges with features", "nodes with features") are `edges` or `nodes` files with extra columns. Each extra column becomes a property, and a configurable group of columns can be packed into one feature column (§1.4D).
 
-**Column mapping** in the spec:
+**Column mapping** in the spec (every field, default, and sniffing rule is in [specs/ingest-spec.md](specs/ingest-spec.md)):
 
 - `source` / `target` / `id`: column name or position.
 - `id_namespace`: the namespace of a node file's IDs (default: the shared namespace); `source_namespace` / `target_namespace` for edge files (§1.2).
 - `type`: a fixed relationship type for the file, or a column holding it (one file can populate many partitions).
 - `label`: a fixed label, or a column (list-valued with a separator).
-- `directed`: per relationship type (default `true`).
-- `properties`: include/exclude lists, type overrides, feature-column packing.
+- `edge_id`: a column of logical edge IDs, used to match edge features.
+- `properties`: include/exclude lists, renames, type overrides, feature-column packing.
 - `on_missing_endpoint`: `create` (default; counted and reported), `skip`, or `fail`. Applies when node files are given and an edge refers to an unknown ID.
+- Feature files have a `key`: node features by logical ID (`id`), by row of a node file (`row_of`), or by position in a dense integer namespace (`logical_id`); edge features by `edge_id`, by (source, target) `endpoints`, or by row of an edge file (`row_of`). `on_missing_key` is `fail` (default) or `skip`.
+
+**Per relationship type**, in the spec's `relationship_types` (the Python `directed=` and CLI `--undirected` shorthands set them for every type an ingest produces):
+
+- `directed`: default `true` (§2.4).
 - `duplicates`: `keep` (default; multigraph) or `dedupe`. For undirected types, `dedupe` also collapses reciprocal pairs ($u\to v$ and $v\to u$ are one edge).
 
-**Spec-level options**: `reorder` (`none`, `degree`, `bfs`; default `none`, [decision 0010](decisions/0010-reorder.md)) and `topology_encoding` (`fixed` or `compressed`; default `fixed`, [decision 0009](decisions/0009-topology-encoding.md)) (§4.5).
+**Spec-level options**: `reorder` (`none`, `degree`, `bfs`; default `none`, [decision 0010](decisions/0010-reorder.md)) and `topology_encoding` (`fixed` or `compressed`; default `fixed`, [decision 0009](decisions/0009-topology-encoding.md)) (§4.5); `id_width` (`auto`, `u32`, `u64`; fixed by a bundle's first ingest); `on_error` and `rejects_directory` (§2.6); `allow_node_only` (permit a spec with no edge-defining file).
 
 ### 2.2 Containers and Dialects
 
@@ -446,7 +459,7 @@ The sniffer reads a sample of each file (the head plus evenly spaced chunks; nev
 3. **Header**: present if the first row's types differ from the body's (e.g. strings over integers).
 4. **Types** per column: integer (narrowest width), float, boolean, date, timestamp with or without time zone (common formats and ISO 8601 offsets), or string. Low-cardinality strings are proposed as dictionary-encoded; list, decimal, and struct types are available by override. Columns consistent with a numeric run (`f0..fN`, or many float columns) are proposed for packing as a feature column.
 5. **Role and mapping**:
-   - Header names like `src`/`source`/`from`/`u` and `dst`/`target`/`to`/`v` → `edges`.
+   - Header names like `src`/`source`/`from`/`u` and `dst`/`target`/`to`/`v` → `edges` (the full name lists are in [specs/ingest-spec.md](specs/ingest-spec.md#sniffer)).
    - `id`/`node_id` with other columns → `nodes`.
    - Exactly two (or three, with a numeric third) integer columns and no header → `edges` (third column `weight`).
    - A variable token count per line with integer tokens → `adjacency`.
@@ -501,7 +514,7 @@ Progress (bytes, rows, phase) is reported to the Python, CLI, and web surfaces, 
 ### 2.6 Errors and Rejects
 
 - Every parse error carries file, line, column, the offending text, and the expected type.
-- `on_error: fail` (default) stops at the first error. `on_error: skip` writes bad rows to `rejects/<file>.csv` with the reason, and the ingest report gives the totals.
+- `on_error: fail` (default) stops at the first error. `on_error: skip` writes each bad row to `<rejects_directory>/<input name>.csv` with the columns `file`, `line`, `column`, `reason`, and `text`, and the ingest report gives the totals. The default directory is `rejects/gen-N/` in the bundle, outside every generation (§1.0), or inside a temporary database, deleted with it.
 - The ingest report also lists inferred types, created implicit nodes, deduplicated edges, self-loops, reciprocity, and elapsed time per phase.
 
 ### 2.7 Attach vs. Import
@@ -548,7 +561,7 @@ For `MATCH (a)-[:FOLLOWS]->(b) WHERE b.age > 30`:
    - **Predicate pushdown**: `age > 30` moves as close to the scan as possible, including into Parquet row-group scans.
    - **Relationship-type pushdown**: Pattern types select partitions.
    - **Constant folding**.
-3. **Expand-into detection**: When both `a` and `b` are already bound, Expand becomes a "check edge" operation, a binary search over block headers (§1.1).
+3. **Expand-into detection**: When both `a` and `b` are already bound, Expand becomes a "check edge" operation: a binary search of `a`'s neighbor list, over the block headers when the partition is compressed (§1.1).
 
 **Language surface (0.1)**:
 
@@ -557,7 +570,7 @@ For `MATCH (a)-[:FOLLOWS]->(b) WHERE b.age > 30`:
 - **Expressions**: `CASE`, `EXISTS { … }` subqueries, list comprehensions, quantifiers (`any`, `all`, `none`, `single`), and parameters.
 - **Function library**: Math, string, list, temporal (time-zone aware), type conversion, and aggregates (`count`, `sum`, `avg`, `min`, `max`, `collect`, `stdev`, `percentileCont`, `percentileDisc`).
 - **Kùzu dialect**: Kùzu forms that are cheap to accept are accepted, so migrated queries (§2.2) mostly run unchanged.
-- **Procedures**: `db.schema.*`; `hopgraph.algo.*` and `hopgraph.algo.beta.*` (§4.1); `hopgraph.graph.*` (§4.4); `hopgraph.generate.*` (§4.7); `hopgraph.sniff(paths)` and `hopgraph.ingest(spec)`, which drive the same ingest spec as Python and the CLI (§2); `hopgraph.set` / `hopgraph.settings` (§6.5); and `hopgraph.install` / `hopgraph.load` after 1.0 (§6.6).
+- **Procedures**: `db.schema.*`; `hopgraph.algo.*` and `hopgraph.algo.beta.*` (§4.1); `hopgraph.graph.*` (§4.4); `hopgraph.generate.*` (§4.7); `hopgraph.sniff(paths)` and `hopgraph.ingest(spec)`, which drive the same ingest spec as Python and the CLI (§2); `hopgraph.set` / `hopgraph.reset` / `hopgraph.settings` (§6.5); and `hopgraph.install` / `hopgraph.load` / `hopgraph.extensions` after 1.0 (§6.6). Extension procedures are named `<extension>.<name>` (§6.6).
 
 ### 3.2 The Physical Optimizer
 
@@ -613,7 +626,7 @@ The design is inspired by the HyPer and DuckDB morsel papers.
 3. `Expand` finds all neighbors in the requested partitions and appends them as a new factorized group (§3.7), then pushes the batch to the next stage.
 4. `Project` fetches properties only for rows that reach the end.
 
-**C. Vectorized kernels**: Hot paths (text structural indexing, neighbor decode, filter, projection, label intersection) are pre-compiled SIMD kernels, selected at startup by runtime CPU-feature detection. The pipeline is type-specialized at plan time, so there is no runtime dispatch per row. As in simdjson, every kernel has a portable fallback. The selected tier (e.g. AVX-512, AVX2, NEON, fallback) is reported by the `simd_tier` setting (§6.5), and CI forces each lower tier so every kernel is tested on every runner.
+**C. Vectorized kernels**: Hot paths (text structural indexing, neighbor decode, filter, projection, label intersection) are pre-compiled SIMD kernels. The CPU is probed once per process; each session's plans then use the session's `simd_tier`, at or below the detected tier, chosen at plan time. The pipeline is type-specialized at plan time, so there is no runtime dispatch per row. As in simdjson, every kernel has a portable fallback. The tier in use (e.g. AVX-512, AVX2, NEON, fallback) is the `simd_tier` setting (§6.5), and CI forces each lower tier so every kernel is tested on every runner.
 
 **D. Cancellation and progress**: Every pipeline checks a cancellation flag between morsels and reports progress, so Ctrl-C in the REPL, a Jupyter interrupt, or the UI's stop button ends a query promptly.
 
@@ -780,7 +793,7 @@ HopGraph provides ACID guarantees without a lock manager: one writer at a time, 
 
 ### 5.1 Snapshot Isolation
 
-- **One writer**: Within a process, write transactions are serialized by a writer lock. Across processes, the bundle `LOCK` allows one read-write process or many read-only ones.
+- **One writer**: Within a process, write transactions are serialized by a writer lock. Across processes, the bundle `LOCK` allows one read-write process plus any number of read-only processes at the same time; each reader pins the generation it opened (§1.0).
 - **CSN**: A commit sequence number is assigned at commit, in commit order.
 - **Versions**: Every Delta-Tier version (node, edge, property value) carries `created_csn` and, once ended, `ended_csn`. Uncommitted versions carry the writer's private marker and are invisible to everyone else.
 - **Snapshot**: A reader takes the watermark $S$ (latest durable CSN) at start:
@@ -863,14 +876,14 @@ The Rust core is exposed through a stable C ABI (`libhopgraph_c`, or `hopgraph_c
 
 ### 6.3 Python: `hopgraph`
 
-The Python package is a thin wrapper over the C ABI loaded with `ctypes`. The shared library does not link `libpython`, so one build serves every Python version. The wheel bundles the shared library, the CLI binary, and the web assets.
+The Python package is a thin wrapper over the C ABI loaded with `ctypes`. The shared library does not link `libpython`, so one build serves every Python version, including free-threaded builds (3.14t and newer), which are tested with the GIL disabled; the package is thread-safe without the GIL. The native library loads on first use, thread-safely, and `import hopgraph` imports no optional dependency (Polars, pandas, PyArrow, NumPy, PyTorch). The wheel bundles the shared library, the CLI binary, and the web assets. The rules are in [specs/python-runtime.md](specs/python-runtime.md).
 
 | API | Purpose |
 | :--- | :--- |
 | `hopgraph.connect(path=None, read_only=False, **settings)` | Open or create a bundle; no path means a temporary database deleted on close |
 | `hopgraph.query(cypher, params)` | Query a module-level default temporary database, as `duckdb.sql()` does |
-| `hopgraph.read_graph(files…, **spec)` | Sniff and ingest into a temporary database in one call (§2.8) |
-| `db.sniff(files…)` | Proposed ingest spec as an editable object |
+| `hopgraph.read_graph(files…, settings={…}, **spec)` | Sniff and ingest into a temporary database in one call (§2.8) |
+| `db.sniff(files…)` | A `SniffResult`: `.spec`, an editable `IngestSpec` with JSON and file I/O, and `.findings`, the sniffer's evidence and warnings |
 | `db.ingest(spec | nodes=…, edges=…, node_features=…, edge_features=…, adjacency=…, directed=…)` | Ingest files, URLs, or in-memory frames; into a non-empty bundle, an append ingest |
 | `db.query(cypher, params)` | Result with `.show()`, `.pl()`, `.df()`, `.arrow()`, `.numpy()`; rich display in Jupyter |
 | `db.schema` | Labels, relationship types, properties, statistics |
@@ -883,7 +896,7 @@ The Python package is a thin wrapper over the C ABI loaded with `ctypes`. The sh
 | `g.to_scipy()`, `g.to_pyg()`, `g.to_dgl()`, `g.to_networkx(max_edges=…)` | Exports to the ML/graph ecosystem |
 | `g.pyg_backend()` | PyG `(FeatureStore, GraphStore)` pair for out-of-core training (§4.3) |
 | `db.save(path)` | Persist a temporary database as a bundle |
-| `db.set(name, value)`, `db.settings()` | Settings (§6.5) |
+| `db.set(name, value)`, `db.reset(name)`, `db.settings()` | Settings (§6.5); `hopgraph.set`, `hopgraph.reset`, and `hopgraph.settings` act on the module-level default connection |
 | `db.refresh()`, `db.materialize(column)` | Attached-file maintenance (§1.0, §1.4C) |
 | `db.dump(dir)`, `hopgraph.restore(dir, path)` | Carry data across format versions (§6.7) |
 | `hopgraph.datasets.load(name)` | Demo and benchmark datasets (§6.8) |
@@ -914,26 +927,27 @@ The Python package is a thin wrapper over the C ABI loaded with `ctypes`. The sh
 
 | Setting | Default | Meaning |
 | :--- | :--- | :--- |
-| `memory_limit` | 75% of physical RAM | Cap on engine allocations (§1.3) |
-| `threads` | All cores | Worker threads for queries, ingest, and algorithms |
-| `temp_directory` | Inside the bundle for read-write opens; OS temp dir for read-only opens and temporary databases | Spill files and temporary databases |
+| `memory_limit` | 75% of available memory | Cap on engine allocations (§1.3). Available memory is the smaller of physical RAM and the process's cgroup or job-object limit |
+| `threads` | Available CPUs | Worker threads for queries, ingest, and algorithms. Available CPUs are the logical CPUs the process may use (affinity, cgroup quota, job object), performance and efficiency cores alike |
+| `temp_directory` | Inside the bundle (`tmp/`) for read-write opens; OS temp dir for read-only opens and temporary databases | Spill files and temporary databases, in a per-session `hopgraph-<pid>-<random>/` subdirectory deleted on close; opening a directory also deletes subdirectories left by dead processes |
 | `cache_directory` | The platform cache directory | Downloaded datasets (§6.8) |
 | `io_mode` | `mmap` | `mmap`, the only mode in v0 (§1.3, [decision 0008](decisions/0008-io-mode.md)) |
 | `decoded_cache` | `auto` | `auto` (decode compressed partitions for iterative algorithms when they fit in `memory_limit`) or `off` (§4.5) |
 | `durability` (1.0) | `full` | WAL `fsync` policy (§5.2) |
 | `ui_element_budget` | 50,000 | Maximum elements sent to the explorer (§7.2) |
-| `progress` | On in interactive sessions | Progress reporting |
+| `progress` | `auto` | `auto` (on when the session is interactive: a terminal on stderr, or an IPython or Jupyter kernel), `on`, or `off` |
 | `simd_tier` | Best tier the CPU supports | Kernel tier in use (§3.3C); can only be lowered, for testing and diagnosis |
 | `sniff_strict` | `true` | Fail on low-confidence sniffer guesses instead of applying them (§2.3) |
 
-Settings are set through `connect(**settings)` / `db.set()`, `CALL hopgraph.set('threads', 4)`, CLI flags (`--threads 4`) and `.set`, or `HOPGRAPH_<NAME>` environment variables. `CALL hopgraph.settings()` lists current values and where each came from. Settings belong to the session; none are persisted in the bundle.
+Settings are set through `connect(**settings)` / `db.set()`, `CALL hopgraph.set('threads', 4)`, CLI flags (`--threads 4`) and `.set`, or `HOPGRAPH_<NAME>` environment variables, and some per call (`threads=` on an algorithm). The effective value comes from the highest-precedence source: per-call value, then session value (`set`), then open argument, then environment, then default. `db.reset(name)`, `CALL hopgraph.reset(name)`, and `.reset` drop the session value. `CALL hopgraph.settings()` lists current values and where each came from. Settings belong to the session; none are persisted in the bundle. Types, legal values, and errors are in [specs/settings.md](specs/settings.md).
 
 ### 6.6 Extensions
 
 0.1 ships everything built in. Optional heavy features later move into loadable extensions so the core stays lean.
 
-- **Form**: A dynamic library built against a versioned extension C ABI. It registers readers (containers, URL schemes), scalar and aggregate functions, procedures, and index types.
-- **Install and load**: `CALL hopgraph.install('<name>')` downloads a signed build for the running version and platform from the official repository, and `CALL hopgraph.load('<name>')` loads it. Known extensions autoload on first use (e.g. an `s3://` URL). Offline install from a local file is supported.
+- **Form**: A dynamic library built against a versioned extension C ABI ([specs/extension-abi.md](specs/extension-abi.md)). It registers readers (containers, URL schemes), scalar and aggregate functions, procedures, and index types, and calls back into host services for errors, memory, temp files, cancellation, progress, settings, and queries. An extension loads at most once per process and is never unloaded.
+- **Naming**: Built-in items are unprefixed and can't be shadowed. Everything an extension registers is named `<extension>.<name>` (`spatial.distance`, `CALL spatial.nearest(…)`), and `CALL hopgraph.extensions()` lists loaded and installed extensions with their items.
+- **Install and load**: `CALL hopgraph.install('<name>')` downloads a signed build for the running version and platform from the official repository, and `CALL hopgraph.load('<name>')` loads it. A build is a `.hopext` file: the library followed by metadata and an Ed25519 signature that the host checks against its compiled-in keys. Unsigned builds load only with the `allow_unsigned_extensions` setting. Known extensions autoload on first use (e.g. an `s3://` URL). Offline install from a local file is supported.
 - **Candidates**: Remote I/O (object_store with its TLS stack, [decision 0006](decisions/0006-remote-io-client.md): about 6.4 MB), vector search (§8.1), RDF import (§8.4), and additional formats (PLAN T1).
 - **Timeline**: The ABI is designed in M0, and built-in features already register through it. Loading from disk ships post-1.0 (PLAN T7).
 
@@ -964,11 +978,13 @@ flowchart LR
   P[Python / CLI session] --> E
 ```
 
-- **In-process**: `hopgraph ui` and `db.ui()` start an HTTP server inside the process that already holds the database, so the explorer and a notebook share one engine, one snapshot model, and the session's `mutate` columns. `hopgraph ui edges.csv` opens a temporary database first (§2.8). Because the server runs in the holding process, the bundle lock (§1.0) never blocks it.
+- **In-process**: `hopgraph ui` and `db.ui()` start an HTTP server inside the process that already holds the database, so the explorer and a notebook share one engine, one snapshot model, and the session's `mutate` columns. `hopgraph ui edges.csv` opens a temporary database first (§2.8). Because the server runs in the holding process, the bundle lock (§1.0) never blocks it. The endpoints and stream schemas are in [specs/web-api.md](specs/web-api.md).
 - **Embedded assets**: The compiled web app is embedded in the binary. It needs no network access or CDN and works offline.
-- **Transport**: JSON for control and schema; Arrow IPC streams (decoded by Arrow JS) for result batches; server-sent events for progress; an endpoint to cancel a running query.
+- **Transport**: JSON for control and schema; Arrow IPC streams (decoded by Arrow JS) for result batches; server-sent events for progress, read through `fetch` and resumable by event ID; an endpoint to cancel a running query.
+  - Graph elements travel as one Arrow element-stream schema whose rows are `node`, `edge`, `more` (a capped node's remaining neighbors, with a paging cursor), or `group` (a coarsened group).
+  - Node, relationship, and path values inside query results are tagged with the Arrow extension types `hopgraph.node`, `hopgraph.relationship`, and `hopgraph.path`.
 - **Server stack**: hyper 1 with hyper-util on a single-threaded tokio runtime in a dedicated thread, with a small hand-written router and a `Content-Length` check before reading a body ([decision 0005](decisions/0005-http-stack.md)). Engine work never runs on that thread: jobs run on the morsel scheduler, and response bodies pull from them through a bounded channel.
-- **Security**: Binds `127.0.0.1` on a random free port. Every request needs a per-session token carried in the launch URL. Binding another interface requires an explicit flag and prints a warning.
+- **Security**: Binds `127.0.0.1` on a random free port. Every request needs a per-session token: the launch URL carries it in the fragment, which browsers never send to servers, and the app then sends it as `Authorization: Bearer`. There are no cookies, so cross-site requests have no ambient credential. The server also checks the `Host` header (against DNS rebinding) and any `Origin` header. Binding another interface requires an explicit flag and prints a warning.
 - **Read-only by default**: Actions that change a bundle are available only when the explorer is started with `--allow-writes` / `db.ui(allow_writes=True)` in a read-write session. These are the ingest screen on an existing bundle, `write`-mode algorithms, `materialize`, and `refresh`. Ingesting into a temporary or new, empty database is always allowed.
 
 ### 7.2 Features (0.1)
@@ -976,12 +992,12 @@ flowchart LR
 - **Overview**: Labels, relationship types (with directedness), property schemas, counts, degree distributions, component sizes. These are aggregate views that work at any scale.
 - **Entry points**: Search by logical ID (an ID-index lookup) or by property value (an equality or prefix match run as a SIMD column scan, with progress and cancellation; a full-text index is post-1.0, PLAN T2). Start from a Cypher query, or from a sample (random, or top-k by degree or by a `mutate` column).
 - **Exploration**: Click to expand neighbors, filtered by relationship type and direction. Supernodes are capped (top-k by degree, weight, or property, with a "+N more" aggregate node and paging).
-- **Rendering**: WebGL node-link view with GPU force layout, budgeted at a configurable maximum of visible elements (default 50,000). The server enforces the budget, so a query can't send the browser more than it can draw.
+- **Rendering**: WebGL node-link view with GPU force layout, budgeted at a configurable maximum of visible elements (default 50,000). The server enforces the budget: each request carries the number of elements the client already shows, and the server sends at most the budget minus that number, so a query can't send the browser more than it can draw.
 - **Encodings**: Color, size, and filter by any property or algorithm result (e.g. community from Louvain, size from PageRank).
 - **Algorithms**: Launch any algorithm on the current projection. Its `estimate` is shown first; results then arrive as `mutate` columns for encoding, or as `write` results under the rules in §7.1.
 - **Coarsened view**: Collapse nodes by any categorical column (e.g. a Louvain community) into group nodes sized by member count, with edges weighted by inter-group edge counts. Drilling into a group expands its members within the element budget. It gives a whole-graph picture at any scale.
 - **Query workspace**: Cypher editor with history, a result table synced with the graph view, and a profile view of the executed plan.
-- **Ingest screen**: Shows a sniffed spec for review and edit, then runs ingest with progress, subject to the write rules in §7.1.
+- **Ingest screen**: Lists server-side directories to pick inputs, shows a sniffed spec for review and edit, then runs ingest with progress, subject to the write rules in §7.1.
 - **Exports**: Selection or result to CSV, Parquet, GEXF, GraphML; selection back to Python (`db.ui_selection()`).
 
 ### 7.3 Frontend Constraints

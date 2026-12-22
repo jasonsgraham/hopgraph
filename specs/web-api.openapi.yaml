@@ -577,7 +577,7 @@ components:
             empty: { type: boolean }
             generation: { type: integer, minimum: 0 }
         allow_writes: { type: boolean }
-        element_budget: { type: integer, minimum: 100, maximum: 1000000 }
+        element_budget: { type: integer, minimum: 100, maximum: 200000 }
         limits:
           type: object
           required: [max_request_bytes, max_rows]
