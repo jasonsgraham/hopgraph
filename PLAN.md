@@ -80,6 +80,8 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 
 **Acceptance**: The harness reproduces every baseline in [Performance Targets](#performance-targets) on the reference machine. The corpus has an expected-outcome file per fixture. All spec documents are reviewed and consistent with architecture.md.
 
+**Status**: accepted on 2026-12-22 with three carry-overs blocked on hardware (the CI regression gate, the Windows I/O study, and the 64 GB baselines); see the [M0 acceptance report](bench/acceptance/M0.md).
+
 ## M1 — Ingest and Topology
 
 **Goal**: Any supported edge input → a bundle (or a temporary database) that opens instantly, under bounded memory. This is the critical path of the project.
