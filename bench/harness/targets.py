@@ -1,7 +1,8 @@
 """Performance targets (bench/targets.toml), kept in sync with PLAN.md, and their evaluation.
 
 Every row of PLAN.md's Performance Targets table has exactly one [[target]] with the same three
-cells; `checks` make the row machine-checkable once `scenarios` measure it.
+cells; `basis` lists the recorded runs the row was calibrated from, and `checks` make the row
+machine-checkable once `scenarios` measure it.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ class Target:
     dataset_text: str
     target_text: str
     needs: str
+    basis: list[str] = field(default_factory=list)
     cache: str = "warm"
     scenarios: list[str] = field(default_factory=list)
     checks: list[dict] = field(default_factory=list)
@@ -53,7 +55,7 @@ def load(path: Path = TARGETS) -> list[Target]:
         raw = tomllib.load(f)
     out = []
     for i, t in enumerate(raw.get("target", [])):
-        unknown = set(t) - {"scenario", "dataset", "target", "needs", "cache", "scenarios", "checks"}
+        unknown = set(t) - {"scenario", "dataset", "target", "needs", "basis", "cache", "scenarios", "checks"}
         if unknown:
             raise TargetError(f"targets.toml target {i + 1}: unknown key(s) {sorted(unknown)}")
         for c in t.get("checks", []):
@@ -65,7 +67,8 @@ def load(path: Path = TARGETS) -> list[Target]:
                 raise TargetError(f"targets.toml target {i + 1} ({t.get('scenario')}): bad check {c}")
         out.append(Target(
             scenario_text=t["scenario"], dataset_text=t["dataset"], target_text=t["target"], needs=t["needs"],
-            cache=t.get("cache", "warm"), scenarios=t.get("scenarios", []), checks=t.get("checks", []),
+            basis=t.get("basis", []), cache=t.get("cache", "warm"), scenarios=t.get("scenarios", []),
+            checks=t.get("checks", []),
         ))
     return out
 

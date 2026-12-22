@@ -279,7 +279,7 @@ Ordered by expected value to the primary user. Each track starts with its own sh
 
 ## Performance Targets
 
-These are initial targets on the reference machine. M0 recalibrates them against the measured baselines, and the docs are updated with the result. "RSS" is the process tree's peak resident memory not backed by files: anonymous and shared memory, which can't be reclaimed without swapping ([bench/harness.md](bench/harness.md#measurements) gives the method per OS).
+Targets are for the reference machine (ref-mac: Apple M2, 4 performance and 4 efficiency cores, 16 GB). M0-42 recalibrated them against the M0 baselines and spikes; the Basis column gives the measurements each row rests on, and [bench/targets.toml](bench/targets.toml) lists the exact runs in `bench/results/history`. Rows without an M0 baseline keep their initial values until a later milestone can measure them. "RSS" is the process tree's peak resident memory not backed by files: anonymous and shared memory, which can't be reclaimed without swapping ([bench/harness.md](bench/harness.md#measurements) gives the method per OS).
 
 | Scenario | Dataset | Target |
 | :--- | :--- | :--- |
