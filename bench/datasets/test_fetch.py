@@ -123,7 +123,7 @@ class LockPins(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.file = self.tmp / "f.txt"
-        self.file.write_text("1,2\n", encoding="utf-8")
+        self.file.write_bytes(b"1,2\n")
 
     def test_unpinned_path_fails_without_pin_and_is_recorded_with_it(self):
         with self.assertRaisesRegex(fetch.FetchError, "not pinned"):
@@ -134,7 +134,7 @@ class LockPins(unittest.TestCase):
 
     def test_mismatch_fails_even_with_pin(self):
         fetch.Lock(self.tmp / "l.json", pin=True).check("f.txt", self.file)
-        self.file.write_text("1,3\n", encoding="utf-8")
+        self.file.write_bytes(b"1,3\n")
         with self.assertRaisesRegex(fetch.FetchError, "does not match"):
             fetch.Lock(self.tmp / "l.json", pin=True).check("f.txt", self.file)
 
