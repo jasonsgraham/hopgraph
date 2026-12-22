@@ -13,7 +13,8 @@
 #                                                           (hopgraph-wcc-com-Orkut -> gapbs-wcc-com-Orkut;
 #                                                           a list tries each system in order)
 # Algorithm rows compare `reported.kernel_s`: algorithm time, without loading the graph. Memory and
-# size bounds read PLAN's "GB" as GiB (2^30 bytes).
+# size bounds are in GiB (2^30 bytes). `basis` lists the recorded runs (bench/results/history) the
+# row was calibrated from in M0-42; the harness tests check that each one exists.
 
 [[target]]
 scenario = "Ingest, directed text edge list"
@@ -78,19 +79,17 @@ target = "≤ 30 s"
 needs = "M4 Python API"
 scenarios = []
 checks = [
-  { metric = "wall_s", max = 30 },
+  { metric = "wall_s", max = 15 },
 ]
 
 [[target]]
 scenario = "1-hop / 2-hop / 3-hop count, median-degree seeds"
 dataset = "soc-LiveJournal1 (≈4.8M nodes, ≈69M edges)"
 target = "p95 ≤ 1 ms / 20 ms / 100 ms"
-needs = "M3 query engine"
+needs = "M3 query engine; scenarios hopgraph-khop{1,2,3}-soc-LiveJournal1 against ladybug-khop{1,2,3}-soc-LiveJournal1 (M0-33)"
 scenarios = []
 checks = [
-  { metric = "reported.p95_1hop_ms", max = 1 },
-  { metric = "reported.p95_2hop_ms", max = 20 },
-  { metric = "reported.p95_3hop_ms", max = 100 },
+  { metric = "reported.p95_ms", max_ratio = 1, baseline_system = "ladybug" },
 ]
 
 [[target]]
@@ -100,7 +99,7 @@ target = "≤ 500 ms"
 needs = "M3 query engine (factorized)"
 scenarios = []
 checks = [
-  { metric = "reported.query_ms", max = 500 },
+  { metric = "reported.query_ms", max = 20 },
 ]
 
 [[target]]
@@ -117,7 +116,7 @@ target = "≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine"
 needs = "M5 analytics; NetworKit on the secondary machine (#6); its ref-mac result is networkit-pagerank-twitter-2010"
 scenarios = []
 checks = [
-  { metric = "reported.kernel_s", max = 60 },
+  { metric = "reported.kernel_s", max = 45 },
   { metric = "reported.kernel_s", max_ratio = 2, baseline = "networkit-pagerank-twitter-2010", baseline_machine = "secondary" },
 ]
 
@@ -149,7 +148,7 @@ target = "Within 1.25× of NetworKit"
 needs = "M5 analytics; baselines networkit-<algorithm>-{soc-LiveJournal1,com-Orkut} (M0-31)"
 scenarios = []
 checks = [
-  { metric = "reported.kernel_s", max_ratio = 1.25, baseline_system = "networkit" },
+  { metric = "reported.kernel_s", max_ratio = 1, baseline_system = "networkit" },
 ]
 
 [[target]]
@@ -190,7 +189,7 @@ needs = "M5 analytics; baselines gds-{pagerank,wcc,louvain}-soc-LiveJournal1 (M0
 scenarios = []
 checks = [
   # e2e_s: import + start + project + run, without shutdown (bench/baselines/README.md)
-  { metric = "reported.e2e_s", max_ratio = 1, baseline_system = "gds" },
+  { metric = "reported.e2e_s", max_ratio = 0.5, baseline_system = "gds" },
 ]
 
 [[target]]
@@ -278,7 +277,11 @@ scenario = "Larger-than-RAM feature fetch"
 dataset = "ogbn-papers100M feature column"
 target = "Random 1,024-row batches served; RSS within `memory_limit`"
 needs = "M2 features (larger than RAM)"
+cache = "cold"
 scenarios = []
+checks = [
+  { metric = "reported.rows_per_s", min = 150_000 },
+]
 
 [[target]]
 scenario = "GNN neighborhood sampling"
@@ -325,5 +328,10 @@ checks = [
 scenario = "Write path (M7)"
 dataset = "`UNWIND` + `MERGE` batches with a uniqueness index"
 target = "Set in M0 against the Kùzu/LadybugDB baseline"
-needs = "M7 writes; the bound is set by M0-42 from {kuzu,ladybug}-merge-soc-LiveJournal1 (M0-33)"
+needs = "M7 writes; scenario hopgraph-merge-soc-LiveJournal1, the workload of {kuzu,ladybug}-merge-soc-LiveJournal1 (M0-33)"
 scenarios = []
+checks = [
+  { metric = "reported.kernel_s", max_ratio = 1, baseline = "ladybug-merge-soc-LiveJournal1" },
+  { metric = "reported.distinct_pairs", min = 1_000_000 },
+  { metric = "reported.extra_edges", max = 0 },
+]

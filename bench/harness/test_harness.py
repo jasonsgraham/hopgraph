@@ -341,6 +341,11 @@ class Targets(unittest.TestCase):
         for t in targets.load():
             self.assertLessEqual(set(t.scenarios), known, t.scenario_text)
 
+    def test_every_basis_run_is_recorded(self):
+        recorded = {r["run_id"] for r in history.load()}
+        for t in targets.load():
+            self.assertLessEqual(set(t.basis), recorded, t.scenario_text)
+
     def test_evaluate_absolute_and_ratio_checks(self):
         t = targets.Target("s", "d", "t", "n", scenarios=["x"], checks=[
             {"metric": "wall_s", "max": 10}, {"metric": "wall_s", "max_ratio": 2, "baseline": "b"},

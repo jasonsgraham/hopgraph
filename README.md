@@ -82,14 +82,15 @@ Transactional writes, constraints, indexes, and format stability arrive in **1.0
 
 ## Performance targets
 
-These are design targets, not measurements. M0 recalibrates them against real baselines.
+Design targets on a 16 GB laptop, calibrated in M0 against measured baselines (full table and basis in [PLAN.md](PLAN.md#performance-targets)).
 
 | Scenario | Target |
 | :--- | :--- |
-| Ingest Twitter-2010 (1.47B edges) from a text edge list | ≤ 10 min, peak RSS ≤ 12 GB |
+| Ingest Twitter-2010 (1.47B edges) from a text edge list | ≤ 10 min, peak RSS ≤ 12 GiB |
 | Reopen any bundle to first query | < 1 s |
-| PageRank, 20 iterations, Twitter-2010 on 16 GB | ≤ 60 s |
-| Core algorithms on in-RAM graphs | Within 1.25× of NetworKit, 1.5× of GAPBS |
+| 2-hop count on soc-LiveJournal1 | p95 no slower than LadybugDB |
+| PageRank, 20 iterations, Twitter-2010 on 16 GB | ≤ 45 s |
+| Core algorithms on in-RAM graphs | No slower than NetworKit; within 1.5× of GAPBS |
 | Filter + aggregate on attached Parquet | Within 1.5× of DuckDB |
 | `pip install` to PageRank in the explorer | < 5 min |
 
