@@ -219,6 +219,12 @@ fn io_from_args(a: &Args) -> Result<Io> {
     if io.starts_with("uring") && !cfg!(target_os = "linux") {
         return Err(format!("--io {io}: io_uring is Linux-only").into());
     }
+    if io == "pread"
+        && a.get("prefetch").is_some()
+        && !cfg!(any(target_os = "macos", target_os = "linux"))
+    {
+        return Err("--io pread --prefetch: this OS has no read-ahead request for positioned reads; use --io mmap".into());
+    }
     Ok(match io {
         "mmap" => Io::Mmap(advice),
         "pread" => Io::Pread,
