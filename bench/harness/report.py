@@ -51,5 +51,6 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         print("bench/report: targets.toml is out of sync with PLAN.md:\n  " + "\n  ".join(problems), file=sys.stderr)
         return 2
-    sys.stdout.write(render(history.load(a.history_dir), a.machine, target_list))
+    # The report is UTF-8 Markdown; Windows consoles and pipes would otherwise use the ANSI code page.
+    sys.stdout.buffer.write(render(history.load(a.history_dir), a.machine, target_list).encode("utf-8"))
     return 0
