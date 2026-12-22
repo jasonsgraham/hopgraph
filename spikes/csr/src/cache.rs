@@ -1,5 +1,5 @@
 //! The buffered I/O mode (architecture §1.3, M0-36): positioned reads that bypass the OS page
-//! cache (`F_NOCACHE` on macOS, `O_DIRECT` on Linux) into a block cache of fixed capacity, the
+//! cache (`os::open_uncached`) into a block cache of fixed capacity, the
 //! cache a buffered-mode engine charges to `memory_limit`. Eviction is CLOCK, per shard.
 //!
 //! Readers copy out of the cache (no pinning), which is enough to measure the I/O pattern.
@@ -10,7 +10,6 @@ use std::alloc::{Layout, alloc_zeroed, dealloc};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io;
-use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
@@ -28,7 +27,7 @@ pub struct DirectFile {
 
 impl DirectFile {
     pub fn open(path: &Path, id: u32) -> io::Result<Self> {
-        let (file, direct) = open_uncached(path)?;
+        let (file, direct) = crate::os::open_uncached(path)?;
         Ok(Self {
             file: Arc::new(file),
             id,
@@ -42,7 +41,7 @@ impl DirectFile {
     }
 }
 
-/// Reads `out.len()` bytes at `off` from a file opened by `open_uncached`, through an aligned
+/// Reads `out.len()` bytes at `off` from a file opened by `os::open_uncached`, through an aligned
 /// bounce buffer, so neither `off` nor `out` needs to be aligned.
 pub fn read_direct(file: &File, off: u64, out: &mut [u8]) -> io::Result<()> {
     let mut buf = Aligned::new(out.len().min(1 << 20) + ALIGN);
@@ -62,40 +61,11 @@ pub fn read_direct(file: &File, off: u64, out: &mut [u8]) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-pub fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
-    use std::os::fd::AsRawFd;
-    let file = File::open(path)?;
-    // SAFETY: fcntl on an fd this function owns; F_NOCACHE takes an int argument.
-    let ok = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_NOCACHE, 1) } == 0;
-    Ok((file, ok))
-}
-
-#[cfg(target_os = "linux")]
-pub fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
-    use std::os::unix::fs::OpenOptionsExt;
-    match std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_DIRECT)
-        .open(path)
-    {
-        Ok(f) => Ok((f, true)),
-        // tmpfs and some other filesystems refuse O_DIRECT.
-        Err(e) if e.raw_os_error() == Some(libc::EINVAL) => Ok((File::open(path)?, false)),
-        Err(e) => Err(e),
-    }
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
-    Ok((File::open(path)?, false))
-}
-
 /// Reads at an aligned offset until `buf` is full or the file ends; returns the bytes read.
 fn read_full(file: &File, off: u64, buf: &mut [u8]) -> io::Result<usize> {
     let mut got = 0;
     while got < buf.len() {
-        match file.read_at(&mut buf[got..], off + got as u64) {
+        match crate::os::read_at(file, &mut buf[got..], off + got as u64) {
             Ok(0) => break,
             Ok(n) => got += n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
@@ -428,23 +398,5 @@ impl BlockCache {
             st = batch.done.wait(st).unwrap();
         }
         st.1.take().map_or(Ok(()), Err)
-    }
-}
-
-/// Process-wide page-in counters, for every mode (mmap faults count as major faults).
-#[derive(Debug, Clone, Copy)]
-pub struct Rusage {
-    pub major_faults: i64,
-    pub block_inputs: i64,
-}
-
-pub fn rusage() -> Rusage {
-    // SAFETY: getrusage writes the whole struct; zeroed is a valid initial value.
-    let mut r: libc::rusage = unsafe { std::mem::zeroed() };
-    // SAFETY: r is a valid out-pointer.
-    unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut r) };
-    Rusage {
-        major_faults: r.ru_majflt,
-        block_inputs: r.ru_inblock,
     }
 }

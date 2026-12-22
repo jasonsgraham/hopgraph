@@ -7,19 +7,19 @@
 //! - `<name>.blocks` and `<name>.words`: block headers and packed words (packed encoding).
 //!
 //! All little-endian; every file starts at offset 0, so mmap gives page-aligned arrays.
-//! `Io::Mmap` maps the files, with an optional `madvise` hint. `Io::Pread` keeps only the offsets
+//! `Io::Mmap` maps the files, with an optional access hint (`os::map`). `Io::Pread` keeps only the offsets
 //! in memory and reads neighbor data with positioned reads into per-thread buffers, through the OS
 //! page cache and with no cache of its own. `Io::Buffered` does the same with reads that bypass the
 //! page cache, through a `BlockCache`. `Io::Uring` reads a whole frontier or batch at once through
 //! io_uring (Linux), with or without the page cache (M0-36).
 
 use crate::cache::{self, BlockCache, DirectFile};
+use crate::os;
 use crate::pack::{BlockHeader, Decoder};
 use crate::uring::{self, Batch};
 use memmap2::Mmap;
 use std::fs::File;
 use std::io;
-use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -38,7 +38,7 @@ pub enum Io {
     },
 }
 
-/// The `madvise` hint for a whole mapping.
+/// The access hint for a whole mapping (`os::map`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Advice {
     Normal,
@@ -68,8 +68,7 @@ pub enum Array<T> {
 
 impl<T: Copy> Array<T> {
     pub fn open(path: &Path, io: &Io) -> io::Result<Self> {
-        let file = File::open(path)?;
-        let bytes = file.metadata()?.len() as usize;
+        let bytes = std::fs::metadata(path)?.len() as usize;
         assert_eq!(
             bytes % size_of::<T>(),
             0,
@@ -77,22 +76,15 @@ impl<T: Copy> Array<T> {
             path.display()
         );
         Ok(match io {
-            // SAFETY: the bundle files are written once by `build` and never modified while mapped.
             Io::Mmap(advice) if bytes > 0 => {
-                let m = unsafe { Mmap::map(&file)? };
-                match advice {
-                    Advice::Normal => {}
-                    Advice::Random => m.advise(memmap2::Advice::Random)?,
-                    Advice::Sequential => m.advise(memmap2::Advice::Sequential)?,
-                }
-                Array::Map(m, std::marker::PhantomData)
+                Array::Map(os::map(path, *advice)?, std::marker::PhantomData)
             }
             Io::Buffered(cache) => {
                 Array::Cached(cache.open(path)?, Arc::clone(cache), bytes / size_of::<T>())
             }
             &Io::Uring { direct, depth } => {
                 let file = if direct {
-                    let (f, ok) = cache::open_uncached(path)?;
+                    let (f, ok) = os::open_uncached(path)?;
                     if !ok {
                         return Err(io::Error::new(
                             io::ErrorKind::Unsupported,
@@ -101,7 +93,7 @@ impl<T: Copy> Array<T> {
                     }
                     f
                 } else {
-                    file
+                    os::open_read(path)?
                 };
                 Array::Ring {
                     file,
@@ -110,7 +102,7 @@ impl<T: Copy> Array<T> {
                     n: bytes / size_of::<T>(),
                 }
             }
-            _ => Array::File(file, bytes / size_of::<T>()),
+            _ => Array::File(os::open_read(path)?, bytes / size_of::<T>()),
         })
     }
 
@@ -167,14 +159,14 @@ impl<T: Copy> Array<T> {
         let off = (lo * size_of::<T>()) as u64;
         match self {
             Array::Map(..) => unreachable!(),
-            Array::File(f, _) => f.read_exact_at(bytes, off).expect("pread"),
+            Array::File(f, _) => os::read_exact_at(f, bytes, off).expect("pread"),
             Array::Cached(f, c, _) if cached => c.read(f, off, bytes).expect("buffered read"),
             Array::Cached(f, _, _) => f.read_at(off, bytes).expect("direct read"),
             Array::Ring {
                 file,
                 direct: false,
                 ..
-            } => file.read_exact_at(bytes, off).expect("pread"),
+            } => os::read_exact_at(file, bytes, off).expect("pread"),
             Array::Ring { file, .. } => cache::read_direct(file, off, bytes).expect("direct read"),
         }
         buf
@@ -188,20 +180,14 @@ impl<T: Copy> Array<T> {
         self.slice_uncached(0, self.len(), &mut v).to_vec()
     }
 
-    /// Asks for byte ranges ahead of use: `MADV_WILLNEED` for a map, read-ahead into the OS cache
-    /// for pread (`F_RDADVISE` on macOS, `POSIX_FADV_WILLNEED` on Linux), parallel loads into the
-    /// block cache for buffered mode.
+    /// Asks for byte ranges ahead of use: `os::will_need` for a map, `os::readahead` into the OS
+    /// cache for pread, parallel loads into the block cache for buffered mode.
     pub fn prefetch(&self, ranges: &[(u64, u64)]) -> io::Result<()> {
         match self {
-            Array::Map(m, _) => {
-                for &(s, e) in ranges {
-                    m.advise_range(memmap2::Advice::WillNeed, s as usize, (e - s) as usize)?;
-                }
-                Ok(())
-            }
+            Array::Map(m, _) => os::will_need(m, ranges),
             Array::File(f, _) => {
                 for &(s, e) in ranges {
-                    os_readahead(f, s, e - s)?;
+                    os::readahead(f, s, e - s)?;
                 }
                 Ok(())
             }
@@ -233,43 +219,6 @@ impl<T: Copy> Array<T> {
             )),
         }
     }
-}
-
-#[cfg(target_os = "macos")]
-fn os_readahead(f: &File, off: u64, len: u64) -> io::Result<()> {
-    use std::os::fd::AsRawFd;
-    let ra = libc::radvisory {
-        ra_offset: off as libc::off_t,
-        ra_count: len.min(i32::MAX as u64) as libc::c_int,
-    };
-    // SAFETY: F_RDADVISE reads a radvisory struct that outlives the call.
-    if unsafe { libc::fcntl(f.as_raw_fd(), libc::F_RDADVISE, &ra) } == -1 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-#[cfg(target_os = "linux")]
-fn os_readahead(f: &File, off: u64, len: u64) -> io::Result<()> {
-    use std::os::fd::AsRawFd;
-    // SAFETY: plain syscall on an open fd.
-    let r = unsafe {
-        libc::posix_fadvise(
-            f.as_raw_fd(),
-            off as libc::off_t,
-            len as libc::off_t,
-            libc::POSIX_FADV_WILLNEED,
-        )
-    };
-    if r != 0 {
-        return Err(io::Error::from_raw_os_error(r));
-    }
-    Ok(())
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn os_readahead(_: &File, _: u64, _: u64) -> io::Result<()> {
-    Ok(())
 }
 
 /// Offsets stay mapped in mmap mode and are read into memory in pread mode (the directory is

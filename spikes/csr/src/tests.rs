@@ -269,7 +269,12 @@ fn check_all(dir: &Path, reference: &Naive) {
             for (hops, both) in [(1, false), (2, false), (2, true), (3, true)] {
                 let want = naive_khop(reference, &g, &khop_sources, hops, both);
                 for prefetch in [false, enc == Encoding::Fixed] {
-                    let got = kernels::khop::run(&g, &khop_sources, hops, both, prefetch).unwrap();
+                    let got = kernels::khop::run(&g, &khop_sources, hops, both, prefetch);
+                    if prefetch && no_readahead(&io) {
+                        assert_unsupported(got.err(), &what);
+                        continue;
+                    }
+                    let got = got.unwrap();
                     assert_eq!(
                         (got.entries, got.id_sum),
                         want,
@@ -280,6 +285,16 @@ fn check_all(dir: &Path, reference: &Naive) {
             }
         }
     }
+}
+
+/// Whether `--prefetch` is refused: pread on an OS with no read-ahead request (Windows, src/os.rs).
+fn no_readahead(io: &Io) -> bool {
+    matches!(io, Io::Pread) && !cfg!(any(target_os = "macos", target_os = "linux"))
+}
+
+fn assert_unsupported<E: std::fmt::Debug>(e: Option<E>, what: &str) {
+    let e = e.unwrap_or_else(|| panic!("{what}: prefetch should be unsupported"));
+    assert!(format!("{e:?}").contains("read-ahead"), "{what}: {e:?}");
 }
 
 /// (entries, ID sum) a k-hop query set reads: each distinct node reached at hop h - 1 contributes
@@ -332,7 +347,12 @@ fn rows_and_scan_agree_with_the_bytes_under_every_reader() {
         let a = Array::<u8>::open(&path, &io).unwrap();
         assert_eq!(files::scan(&a, 4096).checksum, words(&bytes), "{io:?} scan");
         for prefetch in [false, true] {
-            let o = files::rows(&a, 96, 64, 20, 9, prefetch).unwrap();
+            let o = files::rows(&a, 96, 64, 20, 9, prefetch);
+            if prefetch && no_readahead(&io) {
+                assert_unsupported(o.err(), &format!("{io:?} rows"));
+                continue;
+            }
+            let o = o.unwrap();
             assert_eq!(o.rows, 64 * 20);
             assert_eq!(o.checksum, want_rows, "{io:?} rows prefetch={prefetch}");
         }
