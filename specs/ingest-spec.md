@@ -937,7 +937,7 @@ The full translation of the SF1 export has 8 node and 23 relationship inputs (3,
 
 ## Differences from architecture.md
 
-To be resolved in architecture.md by M0-43:
+Resolved in architecture.md by M0-43 ([#33](https://github.com/jasonsgraham/hopgraph/issues/33)); kept as the record of what changed:
 
 | Architecture | This spec | Resolution |
 | :--- | :--- | :--- |
