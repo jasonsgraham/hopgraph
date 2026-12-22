@@ -19,8 +19,12 @@
 [[target]]
 scenario = "Ingest, directed text edge list"
 dataset = "Twitter-2010 (≈41.7M nodes, ≈1.47B edges)"
-target = "≤ 10 min; peak RSS ≤ 12 GB"
+target = "≤ 10 min; peak RSS ≤ 12 GiB"
 needs = "M1 ingest"
+basis = [
+  "20261220T202942Z-kuzu-ingest-twitter-2010-cold",
+  "20261220T203142Z-ladybug-ingest-twitter-2010-cold",
+]
 scenarios = []
 checks = [
   { metric = "wall_s", max = 600 },
@@ -30,8 +34,11 @@ checks = [
 [[target]]
 scenario = "Ingest, undirected text edge list"
 dataset = "com-Friendster (≈65.6M nodes, ≈1.8B edges)"
-target = "≤ 12 min; peak RSS ≤ 12 GB"
+target = "≤ 12 min; peak RSS ≤ 12 GiB"
 needs = "M1 ingest"
+basis = [
+  "20261213T213611Z-networkit-wcc-com-Friendster-cold",
+]
 scenarios = []
 checks = [
   { metric = "wall_s", max = 720 },
@@ -43,6 +50,12 @@ scenario = "Ingest vs. Kùzu"
 dataset = "soc-LiveJournal1 and Twitter-2010 text edge lists"
 target = "Faster than Kùzu 0.11.3 and the current LadybugDB `COPY` (schema declaration excluded from their time)"
 needs = "M1 ingest; baselines {kuzu,ladybug}-ingest-{soc-LiveJournal1,twitter-2010} (M0-33)"
+basis = [
+  "20261220T185733Z-kuzu-ingest-soc-LiveJournal1-cold",
+  "20261220T194122Z-ladybug-ingest-soc-LiveJournal1-cold",
+  "20261220T202942Z-kuzu-ingest-twitter-2010-cold",
+  "20261220T203142Z-ladybug-ingest-twitter-2010-cold",
+]
 cache = "cold"
 scenarios = []
 checks = [
@@ -54,8 +67,12 @@ checks = [
 [[target]]
 scenario = "Bundle size, topology only"
 dataset = "Twitter-2010 (`out` + `in`, no edge IDs)"
-target = "≤ 12 GB"
+target = "≤ 12 GiB"
 needs = "M1 bundles"
+basis = [
+  "20261213T231220Z-csr-bfs-twitter-2010-none-fixed-cold",
+  "20261213T231251Z-csr-bfs-twitter-2010-none-packed-cold",
+]
 scenarios = []
 checks = [
   { metric = "reported.bundle_bytes", max = 12_884_901_888 },  # 12 GiB
@@ -66,6 +83,9 @@ scenario = "Reopen to first query (cold)"
 dataset = "Any bundle"
 target = "< 1 s"
 needs = "M1 bundles"
+basis = [
+  "20261214T051751Z-io-rows-papers100M-mmap-cold",
+]
 cache = "cold"
 scenarios = []
 checks = [
@@ -75,8 +95,12 @@ checks = [
 [[target]]
 scenario = "One-call graph from a file"
 dataset = "soc-LiveJournal1 text edge list, `hopgraph.read_graph`"
-target = "≤ 30 s"
+target = "≤ 15 s"
 needs = "M4 Python API"
+basis = [
+  "20261220T185733Z-kuzu-ingest-soc-LiveJournal1-cold",
+  "20261213T031602Z-scan-wc-livejournal-warm",
+]
 scenarios = []
 checks = [
   { metric = "wall_s", max = 15 },
@@ -85,8 +109,21 @@ checks = [
 [[target]]
 scenario = "1-hop / 2-hop / 3-hop count, median-degree seeds"
 dataset = "soc-LiveJournal1 (≈4.8M nodes, ≈69M edges)"
-target = "p95 ≤ 1 ms / 20 ms / 100 ms"
+target = "p95 no slower than LadybugDB 0.24, per hop"
 needs = "M3 query engine; scenarios hopgraph-khop{1,2,3}-soc-LiveJournal1 against ladybug-khop{1,2,3}-soc-LiveJournal1 (M0-33)"
+basis = [
+  "20261220T194944Z-ladybug-khop1-soc-LiveJournal1-warm",
+  "20261220T195404Z-ladybug-khop2-soc-LiveJournal1-warm",
+  "20261220T195819Z-ladybug-khop3-soc-LiveJournal1-warm",
+  "20261220T031911Z-duckdb-khop1-soc-LiveJournal1-warm",
+  "20261220T032030Z-duckdb-khop2-soc-LiveJournal1-warm",
+  "20261220T032052Z-duckdb-khop3-soc-LiveJournal1-warm",
+  "20261220T192913Z-kuzu-khop1-soc-LiveJournal1-warm",
+  "20261220T193121Z-kuzu-khop2-soc-LiveJournal1-warm",
+  "20261220T193322Z-kuzu-khop3-soc-LiveJournal1-warm",
+  "20261214T141228Z-fz-seeds2-soc-LiveJournal1-factorized-warm",
+  "20261214T141237Z-fz-seeds3-soc-LiveJournal1-factorized-warm",
+]
 scenarios = []
 checks = [
   { metric = "reported.p95_ms", max_ratio = 1, baseline_system = "ladybug" },
@@ -95,8 +132,12 @@ checks = [
 [[target]]
 scenario = "2-hop count from the highest-degree node (factorized)"
 dataset = "Twitter-2010"
-target = "≤ 500 ms"
+target = "≤ 20 ms"
 needs = "M3 query engine (factorized)"
+basis = [
+  "20261214T140518Z-fz-count2-twitter-2010-factorized-warm",
+  "20261214T140925Z-fz-count2-twitter-2010-flat-warm",
+]
 scenarios = []
 checks = [
   { metric = "reported.query_ms", max = 20 },
@@ -107,13 +148,22 @@ scenario = "Triangle count through Cypher `MATCH` (`Intersect`)"
 dataset = "soc-LiveJournal1"
 target = "Within 2× of the triangle-count algorithm"
 needs = "M3 query engine; M5 triangle count"
+basis = [
+  "20261213T235128Z-csr-tc-soc-LiveJournal1-none-fixed-warm",
+  "20261220T201805Z-kuzu-triangles-soc-LiveJournal1-warm",
+  "20261220T202303Z-ladybug-triangles-soc-LiveJournal1-warm",
+]
 scenarios = []
 
 [[target]]
 scenario = "PageRank, 20 iterations"
 dataset = "Twitter-2010 on 16 GB"
-target = "≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine"
+target = "≤ 45 s; ≤ 2× NetworKit on the 64 GB secondary machine"
 needs = "M5 analytics; NetworKit on the secondary machine (#6); its ref-mac result is networkit-pagerank-twitter-2010"
+basis = [
+  "20261213T233546Z-csr-pagerank-twitter-2010-none-fixed-cold",
+  "20261213T213253Z-networkit-pagerank-twitter-2010-cold",
+]
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max = 45 },
@@ -125,6 +175,10 @@ scenario = "WCC"
 dataset = "com-Friendster on 16 GB"
 target = "≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine"
 needs = "M5 analytics; NetworKit on the secondary machine (#6); its ref-mac result is networkit-wcc-com-Friendster"
+basis = [
+  "20261214T005627Z-csr-wcc-twitter-2010-none-fixed-cold",
+  "20261213T213611Z-networkit-wcc-com-Friendster-cold",
+]
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max = 60 },
@@ -136,6 +190,22 @@ scenario = "BFS, SSSP (delta-stepping), PageRank, connected components, triangle
 dataset = "soc-LiveJournal1 and com-Orkut (≈3.1M nodes, ≈117M edges), in RAM, 8 threads"
 target = "Within 1.5× of GAPBS"
 needs = "M5 analytics; baselines gapbs-{bfs,sssp,pagerank,wcc,triangles}-{soc-LiveJournal1,com-Orkut} (M0-31)"
+basis = [
+  "20261213T215009Z-gapbs-bfs-soc-LiveJournal1-warm",
+  "20261213T214846Z-gapbs-bfs-com-Orkut-warm",
+  "20261213T215515Z-gapbs-sssp-soc-LiveJournal1-warm",
+  "20261213T215350Z-gapbs-sssp-com-Orkut-warm",
+  "20261213T215258Z-gapbs-pagerank-soc-LiveJournal1-warm",
+  "20261213T215100Z-gapbs-pagerank-com-Orkut-warm",
+  "20261213T220013Z-gapbs-wcc-soc-LiveJournal1-warm",
+  "20261213T215851Z-gapbs-wcc-com-Orkut-warm",
+  "20261213T215757Z-gapbs-triangles-soc-LiveJournal1-warm",
+  "20261213T215606Z-gapbs-triangles-com-Orkut-warm",
+  "20261213T230735Z-csr-bfs-soc-LiveJournal1-none-fixed-warm",
+  "20261213T231817Z-csr-pagerank-soc-LiveJournal1-none-fixed-warm",
+  "20261214T005238Z-csr-wcc-soc-LiveJournal1-none-fixed-warm",
+  "20261213T235128Z-csr-tc-soc-LiveJournal1-none-fixed-warm",
+]
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max_ratio = 1.5, baseline_system = "gapbs" },
@@ -144,8 +214,27 @@ checks = [
 [[target]]
 scenario = "PageRank, WCC, Louvain, Leiden, k-core, triangle count, label propagation"
 dataset = "soc-LiveJournal1 and com-Orkut, in RAM, 8 threads"
-target = "Within 1.25× of NetworKit"
+target = "No slower than NetworKit"
 needs = "M5 analytics; baselines networkit-<algorithm>-{soc-LiveJournal1,com-Orkut} (M0-31)"
+basis = [
+  "20261213T222637Z-networkit-pagerank-soc-LiveJournal1-warm",
+  "20261213T222450Z-networkit-pagerank-com-Orkut-warm",
+  "20261213T213215Z-networkit-wcc-soc-LiveJournal1-warm",
+  "20261213T213059Z-networkit-wcc-com-Orkut-warm",
+  "20261213T222145Z-networkit-louvain-soc-LiveJournal1-warm",
+  "20261213T221814Z-networkit-louvain-com-Orkut-warm",
+  "20261213T221654Z-networkit-leiden-soc-LiveJournal1-warm",
+  "20261213T203423Z-networkit-leiden-com-Orkut-warm",
+  "20261213T203122Z-networkit-kcore-soc-LiveJournal1-warm",
+  "20261213T202947Z-networkit-kcore-com-Orkut-warm",
+  "20261213T213006Z-networkit-triangles-soc-LiveJournal1-warm",
+  "20261213T212749Z-networkit-triangles-com-Orkut-warm",
+  "20261213T203340Z-networkit-label-propagation-soc-LiveJournal1-warm",
+  "20261213T203203Z-networkit-label-propagation-com-Orkut-warm",
+  "20261213T231817Z-csr-pagerank-soc-LiveJournal1-none-fixed-warm",
+  "20261214T005238Z-csr-wcc-soc-LiveJournal1-none-fixed-warm",
+  "20261213T235128Z-csr-tc-soc-LiveJournal1-none-fixed-warm",
+]
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max_ratio = 1, baseline_system = "networkit" },
@@ -156,6 +245,11 @@ scenario = "Sampled betweenness and top-k closeness"
 dataset = "soc-LiveJournal1, same (ε, δ) or k"
 target = "Within 1.5× of NetworKit"
 needs = "M5 analytics; baselines networkit-{betweenness-sampled,closeness-topk,harmonic-topk}-soc-LiveJournal1 (M0-31)"
+basis = [
+  "20261213T185238Z-networkit-betweenness-sampled-soc-LiveJournal1-warm",
+  "20261213T201808Z-networkit-harmonic-topk-soc-LiveJournal1-warm",
+  "20261213T185851Z-networkit-closeness-topk-soc-LiveJournal1-warm",
+]
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max_ratio = 1.5, baseline_system = "networkit" },
@@ -166,6 +260,49 @@ scenario = "Remaining 0.1 algorithms"
 dataset = "soc-LiveJournal1"
 target = "Within 2× of NetworKit or igraph where they implement it"
 needs = "M5 analytics; baselines networkit-* and igraph-* on soc-LiveJournal1 (M0-31; coverage in bench/baselines/README.md)"
+basis = [
+  "20261213T220104Z-igraph-articulation-points-soc-LiveJournal1-warm",
+  "20261213T220433Z-igraph-astar-soc-LiveJournal1-warm",
+  "20261213T220750Z-igraph-bellman-ford-soc-LiveJournal1-warm",
+  "20261213T221050Z-igraph-bridges-soc-LiveJournal1-warm",
+  "20261213T221419Z-igraph-cycle-detection-soc-LiveJournal1-warm",
+  "20261213T182441Z-igraph-density-soc-LiveJournal1-warm",
+  "20261213T182715Z-igraph-dfs-soc-LiveJournal1-warm",
+  "20261213T183019Z-igraph-dijkstra-soc-LiveJournal1-warm",
+  "20261213T183310Z-igraph-hits-soc-LiveJournal1-warm",
+  "20261213T183701Z-igraph-k-shortest-paths-soc-LiveJournal1-warm",
+  "20261213T184528Z-igraph-personalized-pagerank-soc-LiveJournal1-warm",
+  "20261213T184837Z-igraph-reciprocity-soc-LiveJournal1-warm",
+  "20261213T185114Z-networkit-adamic-adar-soc-LiveJournal1-warm",
+  "20261213T185156Z-networkit-assortativity-soc-LiveJournal1-warm",
+  "20261213T185238Z-networkit-betweenness-sampled-soc-LiveJournal1-warm",
+  "20261213T185355Z-networkit-bfs-soc-LiveJournal1-warm",
+  "20261213T185432Z-networkit-closeness-sampled-soc-LiveJournal1-warm",
+  "20261213T185851Z-networkit-closeness-topk-soc-LiveJournal1-warm",
+  "20261213T195855Z-networkit-clustering-average-sampled-soc-LiveJournal1-warm",
+  "20261213T195936Z-networkit-clustering-average-soc-LiveJournal1-warm",
+  "20261213T200027Z-networkit-common-neighbors-soc-LiveJournal1-warm",
+  "20261213T200109Z-networkit-degree-distribution-soc-LiveJournal1-warm",
+  "20261213T200144Z-networkit-diameter-soc-LiveJournal1-warm",
+  "20261213T200238Z-networkit-effective-diameter-soc-LiveJournal1-warm",
+  "20261213T201702Z-networkit-eigenvector-soc-LiveJournal1-warm",
+  "20261213T201808Z-networkit-harmonic-topk-soc-LiveJournal1-warm",
+  "20261213T202826Z-networkit-jaccard-soc-LiveJournal1-warm",
+  "20261213T202908Z-networkit-katz-soc-LiveJournal1-warm",
+  "20261213T203122Z-networkit-kcore-soc-LiveJournal1-warm",
+  "20261213T203340Z-networkit-label-propagation-soc-LiveJournal1-warm",
+  "20261213T221654Z-networkit-leiden-soc-LiveJournal1-warm",
+  "20261213T222145Z-networkit-louvain-soc-LiveJournal1-warm",
+  "20261213T222300Z-networkit-modularity-soc-LiveJournal1-warm",
+  "20261213T222637Z-networkit-pagerank-soc-LiveJournal1-warm",
+  "20261213T222723Z-networkit-preferential-attachment-soc-LiveJournal1-warm",
+  "20261213T212502Z-networkit-resource-allocation-soc-LiveJournal1-warm",
+  "20261213T212544Z-networkit-scc-soc-LiveJournal1-warm",
+  "20261213T212622Z-networkit-spanning-forest-soc-LiveJournal1-warm",
+  "20261213T212707Z-networkit-total-neighbors-soc-LiveJournal1-warm",
+  "20261213T213006Z-networkit-triangles-soc-LiveJournal1-warm",
+  "20261213T213215Z-networkit-wcc-soc-LiveJournal1-warm",
+]
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max_ratio = 2, baseline_system = ["networkit", "igraph"] },
@@ -176,6 +313,7 @@ scenario = "Strong scaling, 1 → 8 threads"
 dataset = "PageRank, WCC, triangle count on com-Orkut"
 target = "≥ 6× speedup"
 needs = "M5 analytics"
+basis = []
 scenarios = []
 checks = [
   { metric = "reported.speedup_8_threads", min = 6 },
@@ -184,8 +322,14 @@ checks = [
 [[target]]
 scenario = "End-to-end load + project + run (PageRank, WCC, Louvain)"
 dataset = "soc-LiveJournal1"
-target = "Faster than GDS Community Edition from the same edge list"
+target = "≤ ½ of GDS Community Edition's time from the same edge list"
 needs = "M5 analytics; baselines gds-{pagerank,wcc,louvain}-soc-LiveJournal1 (M0-32)"
+basis = [
+  "20261220T135227Z-gds-pagerank-soc-LiveJournal1-warm",
+  "20261220T135621Z-gds-wcc-soc-LiveJournal1-warm",
+  "20261220T140245Z-gds-louvain-soc-LiveJournal1-warm",
+  "20261220T185733Z-kuzu-ingest-soc-LiveJournal1-cold",
+]
 scenarios = []
 checks = [
   # e2e_s: import + start + project + run, without shutdown (bench/baselines/README.md)
@@ -197,6 +341,7 @@ scenario = "FastRP, 128 dimensions"
 dataset = "ogbn-products in RAM; ogbn-papers100M written to disk"
 target = "≤ 1 min; ≤ 30 min within `memory_limit`"
 needs = "M5 GNN backend"
+basis = []
 scenarios = []
 
 [[target]]
@@ -204,6 +349,7 @@ scenario = "Approximate KNN graph, k = 10"
 dataset = "ogbn-products 100-dim features"
 target = "≤ 10 min; recall ≥ 0.9 against exact KNN on a sample"
 needs = "M5 analytics"
+basis = []
 scenarios = []
 checks = [
   { metric = "wall_s", max = 600 },
@@ -215,6 +361,7 @@ scenario = "`estimate` accuracy"
 dataset = "Every 0.1 algorithm on the benchmark graphs"
 target = "Predicted peak memory within 20% of measured"
 needs = "M5 analytics"
+basis = []
 scenarios = []
 checks = [
   { metric = "reported.max_error_pct", max = 20 },
@@ -223,8 +370,9 @@ checks = [
 [[target]]
 scenario = "R-MAT generator, scale 26, edge factor 16 (≈67M nodes, ≈1.07B edges)"
 dataset = "Generated into a bundle"
-target = "≤ 3 min; peak RSS ≤ 12 GB"
+target = "≤ 3 min; peak RSS ≤ 12 GiB"
 needs = "M1 ingest (generator)"
+basis = []
 scenarios = []
 checks = [
   { metric = "wall_s", max = 180 },
@@ -236,6 +384,13 @@ scenario = "Filter + aggregate on node properties"
 dataset = "100M-row Parquet file, attached"
 target = "Within 1.5× of DuckDB on the same file"
 needs = "M2 properties; baselines duckdb-{filter-agg-1pct,filter-agg-10pct,filter-agg-50pct,filter-agg-string,filter-agg-id-range}-synthetic-nodes-100M (M0-30)"
+basis = [
+  "20261220T031211Z-duckdb-filter-agg-1pct-synthetic-nodes-100M-warm",
+  "20261220T030859Z-duckdb-filter-agg-10pct-synthetic-nodes-100M-warm",
+  "20261220T031341Z-duckdb-filter-agg-50pct-synthetic-nodes-100M-warm",
+  "20261220T031525Z-duckdb-filter-agg-string-synthetic-nodes-100M-warm",
+  "20261220T031433Z-duckdb-filter-agg-id-range-synthetic-nodes-100M-warm",
+]
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max_ratio = 1.5, baseline_system = "duckdb" },
@@ -246,6 +401,7 @@ scenario = "Feature ingest from text"
 dataset = "ogbn-products (≈2.4M nodes, ≈62M edges, 100-dim features)"
 target = "≤ 2 min"
 needs = "M2 features"
+basis = []
 scenarios = []
 checks = [
   { metric = "wall_s", max = 120 },
@@ -256,6 +412,9 @@ scenario = "Delimited-text parsing"
 dataset = "soc-LiveJournal1 text edge list, warm cache"
 target = "≥ 1 GB/s per core, scaling across 8 cores until memory bandwidth limits it"
 needs = "M1 ingest (parser)"
+basis = [
+  "20261213T031602Z-scan-wc-livejournal-warm",
+]
 scenarios = []
 checks = [
   { metric = "reported.bytes_per_s_per_thread", min = 1e9 },
@@ -266,6 +425,7 @@ scenario = "Ingest from compressed `.npz`"
 dataset = "ogbn-papers100M (≈111M nodes, ≈1.6B edges, ≈57 GB features)"
 target = "≤ 30 min; peak RSS ≤ 12 GB"
 needs = "M1 ingest (npz)"
+basis = []
 scenarios = []
 checks = [
   { metric = "wall_s", max = 1800 },
@@ -275,8 +435,12 @@ checks = [
 [[target]]
 scenario = "Larger-than-RAM feature fetch"
 dataset = "ogbn-papers100M feature column"
-target = "Random 1,024-row batches served; RSS within `memory_limit`"
+target = "≥ 150,000 random rows/s from cold in 1,024-row batches; RSS within `memory_limit`"
 needs = "M2 features (larger than RAM)"
+basis = [
+  "20261214T051634Z-io-rows-papers100M-mmap-prefetch-cold",
+  "20261215T033806Z-io-rows-papers100M-mmap-prefetch-cold",
+]
 cache = "cold"
 scenarios = []
 checks = [
@@ -288,6 +452,9 @@ scenario = "GNN neighborhood sampling"
 dataset = "ogbn-papers100M, fan-out [15, 10, 5], batch 1,024"
 target = "≥ 50% of PyG's in-memory sampler throughput on ogbn-products; RSS within `memory_limit`"
 needs = "M5 GNN backend; baseline pyg-neighborloader-ogbn-products (M0-34)"
+basis = [
+  "20261221T213204Z-pyg-neighborloader-ogbn-products-warm",
+]
 scenarios = []
 checks = [
   # seeds_per_s: training nodes per second through NeighborLoader, features included (bench/baselines/README.md)
@@ -299,6 +466,7 @@ scenario = "UI: open → overview rendered"
 dataset = "Twitter-2010"
 target = "≤ 2 s"
 needs = "M6 web explorer"
+basis = []
 scenarios = []
 checks = [
   { metric = "reported.overview_ms", max = 2000 },
@@ -309,6 +477,7 @@ scenario = "UI: expand to ≤ 5,000 elements"
 dataset = "Twitter-2010"
 target = "≤ 200 ms"
 needs = "M6 web explorer"
+basis = []
 scenarios = []
 checks = [
   { metric = "reported.expand_ms", max = 200 },
@@ -319,6 +488,7 @@ scenario = "Time to first insight"
 dataset = "soc-LiveJournal1 via `hopgraph.datasets`"
 target = "< 5 min from `pip install`, excluding download"
 needs = "M4 Python API"
+basis = []
 scenarios = []
 checks = [
   { metric = "wall_s", max = 300 },
@@ -327,8 +497,12 @@ checks = [
 [[target]]
 scenario = "Write path (M7)"
 dataset = "`UNWIND` + `MERGE` batches with a uniqueness index"
-target = "Set in M0 against the Kùzu/LadybugDB baseline"
+target = "No slower than LadybugDB 0.24 on 1M soc-LiveJournal1 edges; exactly 1M relationships afterwards"
 needs = "M7 writes; scenario hopgraph-merge-soc-LiveJournal1, the workload of {kuzu,ladybug}-merge-soc-LiveJournal1 (M0-33)"
+basis = [
+  "20261220T193954Z-ladybug-merge-soc-LiveJournal1-warm",
+  "20261220T184402Z-kuzu-merge-soc-LiveJournal1-warm",
+]
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max_ratio = 1, baseline = "ladybug-merge-soc-LiveJournal1" },

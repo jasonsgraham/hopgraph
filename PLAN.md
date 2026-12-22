@@ -281,39 +281,39 @@ Ordered by expected value to the primary user. Each track starts with its own sh
 
 Targets are for the reference machine (ref-mac: Apple M2, 4 performance and 4 efficiency cores, 16 GB). M0-42 recalibrated them against the M0 baselines and spikes; the Basis column gives the measurements each row rests on, and [bench/targets.toml](bench/targets.toml) lists the exact runs in `bench/results/history`. Rows without an M0 baseline keep their initial values until a later milestone can measure them. "RSS" is the process tree's peak resident memory not backed by files: anonymous and shared memory, which can't be reclaimed without swapping ([bench/harness.md](bench/harness.md#measurements) gives the method per OS).
 
-| Scenario | Dataset | Target |
-| :--- | :--- | :--- |
-| Ingest, directed text edge list | Twitter-2010 (≈41.7M nodes, ≈1.47B edges) | ≤ 10 min; peak RSS ≤ 12 GB |
-| Ingest, undirected text edge list | com-Friendster (≈65.6M nodes, ≈1.8B edges) | ≤ 12 min; peak RSS ≤ 12 GB |
-| Ingest vs. Kùzu | soc-LiveJournal1 and Twitter-2010 text edge lists | Faster than Kùzu 0.11.3 and the current LadybugDB `COPY` (schema declaration excluded from their time) |
-| Bundle size, topology only | Twitter-2010 (`out` + `in`, no edge IDs) | ≤ 12 GB |
-| Reopen to first query (cold) | Any bundle | < 1 s |
-| One-call graph from a file | soc-LiveJournal1 text edge list, `hopgraph.read_graph` | ≤ 30 s |
-| 1-hop / 2-hop / 3-hop count, median-degree seeds | soc-LiveJournal1 (≈4.8M nodes, ≈69M edges) | p95 ≤ 1 ms / 20 ms / 100 ms |
-| 2-hop count from the highest-degree node (factorized) | Twitter-2010 | ≤ 500 ms |
-| Triangle count through Cypher `MATCH` (`Intersect`) | soc-LiveJournal1 | Within 2× of the triangle-count algorithm |
-| PageRank, 20 iterations | Twitter-2010 on 16 GB | ≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine |
-| WCC | com-Friendster on 16 GB | ≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine |
-| BFS, SSSP (delta-stepping), PageRank, connected components, triangle count | soc-LiveJournal1 and com-Orkut (≈3.1M nodes, ≈117M edges), in RAM, 8 threads | Within 1.5× of GAPBS |
-| PageRank, WCC, Louvain, Leiden, k-core, triangle count, label propagation | soc-LiveJournal1 and com-Orkut, in RAM, 8 threads | Within 1.25× of NetworKit |
-| Sampled betweenness and top-k closeness | soc-LiveJournal1, same (ε, δ) or k | Within 1.5× of NetworKit |
-| Remaining 0.1 algorithms | soc-LiveJournal1 | Within 2× of NetworKit or igraph where they implement it |
-| Strong scaling, 1 → 8 threads | PageRank, WCC, triangle count on com-Orkut | ≥ 6× speedup |
-| End-to-end load + project + run (PageRank, WCC, Louvain) | soc-LiveJournal1 | Faster than GDS Community Edition from the same edge list |
-| FastRP, 128 dimensions | ogbn-products in RAM; ogbn-papers100M written to disk | ≤ 1 min; ≤ 30 min within `memory_limit` |
-| Approximate KNN graph, k = 10 | ogbn-products 100-dim features | ≤ 10 min; recall ≥ 0.9 against exact KNN on a sample |
-| `estimate` accuracy | Every 0.1 algorithm on the benchmark graphs | Predicted peak memory within 20% of measured |
-| R-MAT generator, scale 26, edge factor 16 (≈67M nodes, ≈1.07B edges) | Generated into a bundle | ≤ 3 min; peak RSS ≤ 12 GB |
-| Filter + aggregate on node properties | 100M-row Parquet file, attached | Within 1.5× of DuckDB on the same file |
-| Feature ingest from text | ogbn-products (≈2.4M nodes, ≈62M edges, 100-dim features) | ≤ 2 min |
-| Delimited-text parsing | soc-LiveJournal1 text edge list, warm cache | ≥ 1 GB/s per core, scaling across 8 cores until memory bandwidth limits it |
-| Ingest from compressed `.npz` | ogbn-papers100M (≈111M nodes, ≈1.6B edges, ≈57 GB features) | ≤ 30 min; peak RSS ≤ 12 GB |
-| Larger-than-RAM feature fetch | ogbn-papers100M feature column | Random 1,024-row batches served; RSS within `memory_limit` |
-| GNN neighborhood sampling | ogbn-papers100M, fan-out [15, 10, 5], batch 1,024 | ≥ 50% of PyG's in-memory sampler throughput on ogbn-products; RSS within `memory_limit` |
-| UI: open → overview rendered | Twitter-2010 | ≤ 2 s |
-| UI: expand to ≤ 5,000 elements | Twitter-2010 | ≤ 200 ms |
-| Time to first insight | soc-LiveJournal1 via `hopgraph.datasets` | < 5 min from `pip install`, excluding download |
-| Write path (M7) | `UNWIND` + `MERGE` batches with a uniqueness index | Set in M0 against the Kùzu/LadybugDB baseline |
+| Scenario | Dataset | Target | Basis |
+| :--- | :--- | :--- | :--- |
+| Ingest, directed text edge list | Twitter-2010 (≈41.7M nodes, ≈1.47B edges) | ≤ 10 min; peak RSS ≤ 12 GiB | Kùzu and LadybugDB don't ingest it within 14 GiB (`kuzu-`, `ladybug-ingest-twitter-2010`); the CSR spike's in-memory build took 107 s |
+| Ingest, undirected text edge list | com-Friendster (≈65.6M nodes, ≈1.8B edges) | ≤ 12 min; peak RSS ≤ 12 GiB | NetworKit doesn't load it within 14 GiB (`networkit-wcc-com-Friendster`) |
+| Ingest vs. Kùzu | soc-LiveJournal1 and Twitter-2010 text edge lists | Faster than Kùzu 0.11.3 and the current LadybugDB `COPY` (schema declaration excluded from their time) | LiveJournal, cold: Kùzu 29.2 s, LadybugDB 84.2 s; neither ingests Twitter-2010 within 14 GiB |
+| Bundle size, topology only | Twitter-2010 (`out` + `in`, no edge IDs) | ≤ 12 GiB | CSR spike topology: `fixed` 11.56 GiB (the default, decision 0009), `compressed` 7.34 GiB (`csr-bfs-twitter-2010-none-*`) |
+| Reopen to first query (cold) | Any bundle | < 1 s | Opening the mapped feature file takes 25 µs cold (`io-rows-papers100M-mmap`) |
+| One-call graph from a file | soc-LiveJournal1 text edge list, `hopgraph.read_graph` | ≤ 15 s | Kùzu ingests the file in 29.2 s; `wc -l` reads it in 1.0 s warm |
+| 1-hop / 2-hop / 3-hop count, median-degree seeds | soc-LiveJournal1 (≈4.8M nodes, ≈69M edges) | p95 no slower than LadybugDB 0.24, per hop | p95 (ms): LadybugDB 0.14 / 0.16 / 0.32, DuckDB 0.72 / 1.25 / 4.47, Kùzu 1.50 / 2.29 / 12.5; factorized spike 2- and 3-hop 0.017 / 0.035 |
+| 2-hop count from the highest-degree node (factorized) | Twitter-2010 | ≤ 20 ms | Factorized spike 6.3 ms; flat 125 ms |
+| Triangle count through Cypher `MATCH` (`Intersect`) | soc-LiveJournal1 | Within 2× of the triangle-count algorithm | CSR spike triangle count 1.62 s; Kùzu 226 s and LadybugDB 214 s through `MATCH` |
+| PageRank, 20 iterations | Twitter-2010 on 16 GB | ≤ 45 s; ≤ 2× NetworKit on the 64 GB secondary machine | CSR spike 38.6 s cold (`fixed`); NetworKit doesn't load it within 14 GiB |
+| WCC | com-Friendster on 16 GB | ≤ 60 s; ≤ 2× NetworKit on the 64 GB secondary machine | CSR spike WCC on Twitter-2010 12.2 s cold; NetworKit doesn't load com-Friendster within 14 GiB |
+| BFS, SSSP (delta-stepping), PageRank, connected components, triangle count | soc-LiveJournal1 and com-Orkut (≈3.1M nodes, ≈117M edges), in RAM, 8 threads | Within 1.5× of GAPBS | GAPBS on LiveJournal: BFS 0.023, SSSP 0.22, PageRank 0.38, WCC 0.028, triangles 1.21 s; the CSR spike is 1.3× (triangles) to 10× (WCC) behind |
+| PageRank, WCC, Louvain, Leiden, k-core, triangle count, label propagation | soc-LiveJournal1 and com-Orkut, in RAM, 8 threads | No slower than NetworKit | NetworKit on LiveJournal: PageRank 2.89, WCC 0.98, triangles 3.81 s; the CSR spike does them in 0.84, 0.28, 1.62 s |
+| Sampled betweenness and top-k closeness | soc-LiveJournal1, same (ε, δ) or k | Within 1.5× of NetworKit | NetworKit: sampled betweenness 12.4 s, top-k harmonic 501 s; top-k closeness didn't finish in 1 h |
+| Remaining 0.1 algorithms | soc-LiveJournal1 | Within 2× of NetworKit or igraph where they implement it | `networkit-*` and `igraph-*` on LiveJournal (coverage in bench/baselines/README.md) |
+| Strong scaling, 1 → 8 threads | PageRank, WCC, triangle count on com-Orkut | ≥ 6× speedup | No M0 baseline; unchanged |
+| End-to-end load + project + run (PageRank, WCC, Louvain) | soc-LiveJournal1 | ≤ ½ of GDS Community Edition's time from the same edge list | GDS end to end 53.2 / 46.7 / 115.7 s, over 40 s of it import and start-up; Kùzu ingests the file in 29.2 s |
+| FastRP, 128 dimensions | ogbn-products in RAM; ogbn-papers100M written to disk | ≤ 1 min; ≤ 30 min within `memory_limit` | No M0 baseline; unchanged |
+| Approximate KNN graph, k = 10 | ogbn-products 100-dim features | ≤ 10 min; recall ≥ 0.9 against exact KNN on a sample | No M0 baseline; unchanged |
+| `estimate` accuracy | Every 0.1 algorithm on the benchmark graphs | Predicted peak memory within 20% of measured | No M0 baseline; unchanged |
+| R-MAT generator, scale 26, edge factor 16 (≈67M nodes, ≈1.07B edges) | Generated into a bundle | ≤ 3 min; peak RSS ≤ 12 GiB | No M0 baseline; unchanged |
+| Filter + aggregate on node properties | 100M-row Parquet file, attached | Within 1.5× of DuckDB on the same file | DuckDB, warm: 0.02–0.37 s across the five filters |
+| Feature ingest from text | ogbn-products (≈2.4M nodes, ≈62M edges, 100-dim features) | ≤ 2 min | No M0 baseline; unchanged |
+| Delimited-text parsing | soc-LiveJournal1 text edge list, warm cache | ≥ 1 GB/s per core, scaling across 8 cores until memory bandwidth limits it | `wc -l` reads the 1.08 GB file at 1.07 GB/s on one core, warm |
+| Ingest from compressed `.npz` | ogbn-papers100M (≈111M nodes, ≈1.6B edges, ≈57 GB features) | ≤ 30 min; peak RSS ≤ 12 GB | No M0 baseline; unchanged |
+| Larger-than-RAM feature fetch | ogbn-papers100M feature column | ≥ 150,000 random rows/s from cold in 1,024-row batches; RSS within `memory_limit` | I/O study, mmap with prefetch: 170,098 rows/s on ref-mac (44,715 on pop-os, a 2012 laptop) |
+| GNN neighborhood sampling | ogbn-papers100M, fan-out [15, 10, 5], batch 1,024 | ≥ 50% of PyG's in-memory sampler throughput on ogbn-products; RSS within `memory_limit` | PyG NeighborLoader: 10,387 seeds/s with features |
+| UI: open → overview rendered | Twitter-2010 | ≤ 2 s | No M0 baseline; the renderer spike (M0-23) held 60 fps at 50,000 elements; unchanged |
+| UI: expand to ≤ 5,000 elements | Twitter-2010 | ≤ 200 ms | No M0 baseline; unchanged |
+| Time to first insight | soc-LiveJournal1 via `hopgraph.datasets` | < 5 min from `pip install`, excluding download | No M0 baseline; unchanged |
+| Write path (M7) | `UNWIND` + `MERGE` batches with a uniqueness index | No slower than LadybugDB 0.24 on 1M soc-LiveJournal1 edges; exactly 1M relationships afterwards | LadybugDB 15.6 s; Kùzu 245 s, leaving 62,459 duplicate relationships |
 
 ## Risks
 
