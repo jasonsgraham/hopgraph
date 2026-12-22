@@ -43,5 +43,6 @@ Static topology partitions store neighbor lists either fixed-width or compressed
 - [x] `specs/ingest-spec.md` and `specs/ingest-spec.schema.json`: `topology_encoding` default `fixed`
 - [x] `specs/settings.md`: `decoded_cache` default decided
 - [x] PLAN.md M0 decisions table and M1 scope: link this record
+- [x] M0-40: `.nbr` layouts for both encodings ([specs/bundle-format.md](../specs/bundle-format.md#binary-files), #30)
 - [ ] PLAN: state the Twitter-2010 topology target in GiB or GB (study finding 9; M0-42)
 - [ ] Measure `compressed` again if its blocks get narrower (patched frame-of-reference, a separate width for list-start entries, or per-node blocks above a degree threshold)

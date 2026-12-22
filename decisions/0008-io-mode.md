@@ -55,3 +55,4 @@ io_uring on `pop-os` tracked pread with read-ahead (cold k-hop 8.8–10.9 s agai
 - [x] PLAN.md M0 decisions table: links this record
 - [ ] **Windows is not measured.** Recheck the same `io-study` scenarios when #6 provides a Windows machine: `PrefetchVirtualMemory` and the read-ahead hints of `CreateFileMapping` stand in for `MADV_WILLNEED` and `MADV_RANDOM`. Mapped files exist on every supported OS, so Windows can change how the hints are given, not the default. #28 stays open for it.
 - [ ] Revisit `buffered` and io_uring on `ref-linux` (8 cores, NVMe, #6): eviction costs at a higher core count, deeper device queues, and the differences under 2× that `pop-os` couldn't resolve
+- [x] M0-40: the bundle format needs nothing beyond aligned files for this mode ([specs/bundle-format.md](../specs/bundle-format.md#binary-files), #30)
