@@ -164,6 +164,7 @@ basis = [
   "20261213T233546Z-csr-pagerank-twitter-2010-none-fixed-cold",
   "20261213T213253Z-networkit-pagerank-twitter-2010-cold",
 ]
+cache = "cold"
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max = 45 },
@@ -179,6 +180,7 @@ basis = [
   "20261214T005627Z-csr-wcc-twitter-2010-none-fixed-cold",
   "20261213T213611Z-networkit-wcc-com-Friendster-cold",
 ]
+cache = "cold"
 scenarios = []
 checks = [
   { metric = "reported.kernel_s", max = 60 },
@@ -309,14 +311,33 @@ checks = [
 ]
 
 [[target]]
-scenario = "Strong scaling, 1 → 8 threads"
-dataset = "PageRank, WCC, triangle count on com-Orkut"
-target = "≥ 6× speedup"
+scenario = "Strong scaling, 1 → 8 threads, compute-bound"
+dataset = "Triangle count on com-Orkut"
+target = "≥ 5× speedup"
 needs = "M5 analytics"
-basis = []
+basis = [
+  "20261222T184917Z-csr-tc-com-Orkut-none-fixed-warm",
+  "20261222T185208Z-csr-tc-com-Orkut-none-fixed-t1-warm",
+]
 scenarios = []
 checks = [
-  { metric = "reported.speedup_8_threads", min = 6 },
+  { metric = "reported.speedup_8_threads", min = 5 },
+]
+
+[[target]]
+scenario = "Strong scaling, 1 → 8 threads, bandwidth-bound"
+dataset = "PageRank and WCC on com-Orkut"
+target = "≥ 2× speedup"
+needs = "M5 analytics"
+basis = [
+  "20261222T184816Z-csr-pagerank-com-Orkut-none-fixed-warm",
+  "20261222T185102Z-csr-pagerank-com-Orkut-none-fixed-t1-warm",
+  "20261222T184837Z-csr-wcc-com-Orkut-none-fixed-warm",
+  "20261222T185128Z-csr-wcc-com-Orkut-none-fixed-t1-warm",
+]
+scenarios = []
+checks = [
+  { metric = "reported.speedup_8_threads", min = 2 },
 ]
 
 [[target]]

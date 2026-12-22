@@ -298,7 +298,8 @@ Targets are for the reference machine (ref-mac: Apple M2, 4 performance and 4 ef
 | PageRank, WCC, Louvain, Leiden, k-core, triangle count, label propagation | soc-LiveJournal1 and com-Orkut, in RAM, 8 threads | No slower than NetworKit | NetworKit on LiveJournal: PageRank 2.89, WCC 0.98, triangles 3.81 s; the CSR spike does them in 0.84, 0.28, 1.62 s |
 | Sampled betweenness and top-k closeness | soc-LiveJournal1, same (ε, δ) or k | Within 1.5× of NetworKit | NetworKit: sampled betweenness 12.4 s, top-k harmonic 501 s; top-k closeness didn't finish in 1 h |
 | Remaining 0.1 algorithms | soc-LiveJournal1 | Within 2× of NetworKit or igraph where they implement it | `networkit-*` and `igraph-*` on LiveJournal (coverage in bench/baselines/README.md) |
-| Strong scaling, 1 → 8 threads | PageRank, WCC, triangle count on com-Orkut | ≥ 6× speedup | No M0 baseline; unchanged |
+| Strong scaling, 1 → 8 threads, compute-bound | Triangle count on com-Orkut | ≥ 5× speedup | CSR spike 59.4 s → 10.4 s (5.7×); ref-mac's 4 efficiency cores cap the ideal near 6× |
+| Strong scaling, 1 → 8 threads, bandwidth-bound | PageRank and WCC on com-Orkut | ≥ 2× speedup | CSR spike PageRank 5.50 s → 2.60 s (2.1×), limited by memory bandwidth; the spike's WCC time is dominated by a serial label pass |
 | End-to-end load + project + run (PageRank, WCC, Louvain) | soc-LiveJournal1 | ≤ ½ of GDS Community Edition's time from the same edge list | GDS end to end 53.2 / 46.7 / 115.7 s, over 40 s of it import and start-up; Kùzu ingests the file in 29.2 s |
 | FastRP, 128 dimensions | ogbn-products in RAM; ogbn-papers100M written to disk | ≤ 1 min; ≤ 30 min within `memory_limit` | No M0 baseline; unchanged |
 | Approximate KNN graph, k = 10 | ogbn-products 100-dim features | ≤ 10 min; recall ≥ 0.9 against exact KNN on a sample | No M0 baseline; unchanged |
