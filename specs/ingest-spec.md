@@ -36,7 +36,7 @@ Names (inputs, labels, relationship types, namespaces, properties) are non-empty
 - An **authored** spec is what a user writes or edits. Any field with a default may be omitted.
 - A **resolved** spec has every field filled in, from the sniffer or from defaults, and records the files it read (`resolved_files`). Sniffing returns a resolved spec; ingest resolves whatever it receives before running and stores the resolved form in `specs/`.
 - Resolution never changes a field the author set. If an authored value conflicts with the data (a named column doesn't exist, a declared type doesn't parse), ingest fails with the errors under [Validation](#validation) rather than overriding it.
-- Storing resolved specs keeps `rebuild` reproducible when sniffer heuristics or provisional defaults (`reorder`, `topology_encoding`) change in later releases.
+- Storing resolved specs keeps `rebuild` reproducible when sniffer heuristics or defaults change in later releases.
 
 ### Inputs
 
@@ -249,8 +249,8 @@ Physical IDs follow input order: each `nodes` input (and each `mixed` input's no
 
 | Field | Type | Default | Meaning |
 | :--- | :--- | :--- | :--- |
-| `reorder` | enum | `none` (provisional, M0-35) | Node renumbering for locality: `none`, `degree`, or `bfs` (architecture §1.2, §4.5). Applies only to namespaces this ingest creates and that no attached node file pins |
-| `topology_encoding` | enum | `compressed` (provisional, M0-35) | `compressed` (blocked delta and bit-packing, with the per-partition fixed-width fallback) or `fixed`. Applies to the partitions this ingest writes |
+| `reorder` | enum | `none` ([decision 0010](../decisions/0010-reorder.md)) | Node renumbering for locality: `none`, `degree`, or `bfs` (architecture §1.2, §4.5). Applies only to namespaces this ingest creates and that no attached node file pins |
+| `topology_encoding` | enum | `fixed` ([decision 0009](../decisions/0009-topology-encoding.md)) | `fixed` or `compressed` (blocked delta and bit-packing, with the per-partition fixed-width fallback; for topologies that approach `memory_limit`). Byte layouts in [bundle-format.md](bundle-format.md#binary-files). Applies to the partitions this ingest writes |
 | `id_width` | enum | `auto` | Node and edge physical-ID width: `auto` picks u32 when the counts fit; `u64` forces 64-bit; `u32` fails with `id_width_exceeded` if the counts don't fit. Fixed by the first ingest into a bundle; later ingests must match or be `auto` |
 | `on_error` | enum | `fail` | `fail` stops at the first parse or validation error in the data. `skip` writes each bad row to the rejects file and continues (architecture §2.6) |
 | `rejects_directory` | path or `null` | `null`: `<bundle>/rejects/gen-<N>/`, or for a temporary database `<temp database>/rejects/` (deleted on close) | Where `skip` writes `<input name>.csv`, with columns `file`, `line`, `column`, `reason`, `text` |
@@ -354,7 +354,7 @@ The ingest report (architecture §2.6) lists, per input, rows read, rows rejecte
 
 - `spec_version` is an integer, currently `1`.
 - Adding an optional field whose default keeps the earlier meaning doesn't change the version. Renaming or removing a field, changing a field's meaning, or changing a non-provisional default increments it.
-- Provisional defaults (`reorder`, `topology_encoding`, sniffer sample sizes) may change once without a version bump, when M0 decides them. Resolved specs written earlier keep their explicit values, so stored specs still rebuild the same.
+- Provisional defaults (sniffer sample sizes) may change once without a version bump, when M1 tunes them; `reorder` and `topology_encoding` were decided this way in M0-41 (`none`, `fixed`). Resolved specs written earlier keep their explicit values, so stored specs still rebuild the same.
 - A release reads every `spec_version` from 1 up to its own and upgrades older specs in memory; it writes only its own version. A newer version fails with `spec_version_unsupported`. Because unknown fields are errors, a spec that uses an optional field added in a later release fails on an earlier one with `spec_unknown_field`, naming the field.
 - This policy holds from 0.1, before the bundle format is stable: spec files are user assets that outlive bundles.
 
@@ -476,7 +476,7 @@ One example per input class. Each block is a complete spec that validates agains
   },
   "options": {
     "reorder": "none",
-    "topology_encoding": "compressed",
+    "topology_encoding": "fixed",
     "id_width": "auto",
     "on_error": "fail",
     "rejects_directory": null,

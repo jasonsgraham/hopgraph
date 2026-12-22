@@ -38,12 +38,12 @@ Out of scope:
 | `memory_limit` | size | 75% of available memory | 64 MiB up to any size; a percentage of available memory | session | M1 |
 | `threads` | integer | Available CPUs | 1–4096 | call | M1 |
 | `temp_directory` | path | See below | A writable directory, or one that can be created | session | M1 |
-| `io_mode` | enum | `mmap` (provisional, M0-36) | `mmap`, `buffered`; `auto` only if M0-41 adopts it | open | M1 |
+| `io_mode` | enum | `mmap` | `mmap` (the only value in v0; [decision 0008](../decisions/0008-io-mode.md)) | open | M1 |
 | `progress` | enum | `auto` | `auto`, `on`, `off` | call | M1 |
 | `sniff_strict` | boolean | `true` | `true`, `false` | call | M1 |
 | `simd_tier` | enum | Highest tier the CPU supports | Tiers at or below the detected tier | session | M1 |
 | `cache_directory` | path | Platform cache directory | A writable directory, or one that can be created | call | M4 |
-| `decoded_cache` | enum | `auto` (provisional, M0-35) | `auto`, `off` | session | M5 |
+| `decoded_cache` | enum | `auto` | `auto`, `off` ([decision 0009](../decisions/0009-topology-encoding.md)) | session | M5 |
 | `ui_element_budget` | integer | 50,000 | 100–1,000,000 (upper bound provisional, M0-23) | session | M6 |
 | `durability` | enum | `full` | `full`, `relaxed` | session | M7 (1.0) |
 
@@ -51,7 +51,7 @@ A setting doesn't exist before the milestone it ships in: naming it earlier fail
 
 #### `memory_limit`
 
-Caps the session's engine allocations (architecture §1.3): hash tables, sort and ingest buffers, algorithm working arrays, the decoded-topology cache, the virtual-column page cache, and the buffered-I/O cache. Operations that can spill do so to `temp_directory` at the limit; one that can't fails with `memory_limit_exceeded`, which names the setting, the requested amount, and the operation.
+Caps the session's engine allocations (architecture §1.3): hash tables, sort and ingest buffers, algorithm working arrays, the decoded-topology cache, and the virtual-column page cache. Operations that can spill do so to `temp_directory` at the limit; one that can't fails with `memory_limit_exceeded`, which names the setting, the requested amount, and the operation.
 
 - **Available memory** is the smaller of physical RAM and the memory limit imposed on the process: the cgroup limit on Linux (`memory.max` for cgroup v2, `memory.limit_in_bytes` for v1) and the job-object limit on Windows. It is measured once, when the session opens.
 - A percentage (`"50%"`) is resolved to bytes when it is set. The stored value, the listing, and every error report bytes.
@@ -88,7 +88,7 @@ Spill files, session-scoped derived relationship types (architecture §4.4), and
 
 #### `io_mode`
 
-How the session reads bundle and attached files (architecture §1.3): `mmap` maps them; `buffered` reads blocks with positioned reads into a cache charged to `memory_limit`. The mode binds when files are opened, so it can only be set at open. The default and whether `auto` exists are decided by M0-36 and recorded in M0-41.
+How the session reads bundle and attached files (architecture §1.3). `mmap` maps them, gives random-access hints for neighbor lists and feature columns, asks for a frontier or batch ahead of reading it, and scans files larger than free memory with positioned reads; each operator picks its path by access pattern ([decision 0008](../decisions/0008-io-mode.md)). It is the only value in v0: the M0 I/O study found no workload where an engine-managed cache (`buffered`) won, and `auto` is the operators' rule inside `mmap`, not a value. The setting stays so that a later mode is a new value. The mode binds when files are opened, so it can only be set at open.
 
 #### `progress`
 
@@ -123,7 +123,7 @@ Where `hopgraph.datasets` stores downloads (architecture §6.8): `$XDG_CACHE_HOM
 
 #### `decoded_cache`
 
-Whether iterative algorithms decode a compressed partition once into a fixed-width in-memory copy and reuse it across iterations (architecture §4.5). `auto` decodes when the copy fits within the remaining `memory_limit`; `off` streams the compressed form on every iteration. M0-35 decides the policy behind `auto` and whether more values are needed.
+Whether iterative algorithms decode a compressed partition once into a fixed-width in-memory copy and reuse it across iterations (architecture §4.5). `auto` decodes for iterative algorithms when the copy fits within the remaining `memory_limit`, and never for single traversals; `off` streams the compressed form on every iteration ([decision 0009](../decisions/0009-topology-encoding.md)). With the default `topology_encoding: fixed`, there is nothing to decode.
 
 #### `ui_element_budget`
 
@@ -200,7 +200,7 @@ Every error and warning has a stable code, which bindings expose (`err.code` in 
 | `setting_unknown` | The name isn't a setting in this version | `unknown setting 'thread'. Did you mean 'threads'? List settings with hopgraph.settings().` (the suggestion appears when a setting is within edit distance 3) |
 | `setting_invalid_value` | Parsing or type check failed | `invalid value 'eight' for setting 'threads' (from HOPGRAPH_THREADS): expected an integer from 1 to 4096.` The source is named when it is the environment or a CLI flag |
 | `setting_out_of_range` | A number outside the legal range | `memory_limit 16 MiB is below the minimum of 64 MiB.` |
-| `setting_not_changeable` | Setting or resetting an **open** setting after open | `io_mode can only be set when the session opens. Reopen with hopgraph.connect(path, io_mode='buffered') or set HOPGRAPH_IO_MODE.` |
+| `setting_not_changeable` | Setting or resetting an **open** setting after open | `io_mode can only be set when the session opens. Reopen with hopgraph.connect(path, io_mode='mmap') or set HOPGRAPH_IO_MODE.` |
 | `setting_not_available` | Legal value this machine can't honour | `simd_tier 'avx512' is not supported by this CPU (detected: avx2). Choose avx2, sse42, or fallback.` |
 | `memory_limit_exceeded` | An operation that can't spill reaches the limit | `<operation> needs 3.2 GiB but memory_limit leaves 1.1 GiB of 12 GiB. Raise memory_limit, or <operation-specific hint>.` |
 
@@ -224,7 +224,7 @@ g = db.graph(rel_types=["FOLLOWS"])
 g.algo.pagerank(threads=2).stream()                        # per-call override: 2 threads
 g.algo.wcc().stream()                                      # session value: 4 threads
 db.reset("threads")                                        # environment again: 6 threads
-db.set("io_mode", "buffered")                              # SettingError: setting_not_changeable
+db.set("io_mode", "mmap")                                  # SettingError: setting_not_changeable
 ```
 
 `db.settings()` for that session after the reset, on a 16 GiB machine with 8 CPUs (abridged):
@@ -255,7 +255,7 @@ An open with two invalid values reports both:
 $ HOPGRAPH_THREADS=0 hopgraph graph.hop --io-mode fast
 error: 2 invalid settings
   threads 0 (from HOPGRAPH_THREADS) is below the minimum of 1.
-  invalid value 'fast' for setting 'io_mode' (from --io-mode): expected one of mmap, buffered.
+  invalid value 'fast' for setting 'io_mode' (from --io-mode): expected one of mmap.
 $ echo $?
 2
 ```
@@ -279,7 +279,7 @@ To be resolved in architecture.md by M0-43:
 | §6.3 has no module-level `set`/`settings`, and `read_graph` takes no settings | `hopgraph.set`, `hopgraph.settings`, `hopgraph.reset` act on the default connection; `read_graph(…, settings={…})` | Add to §6.3 |
 | §6.5 `progress`: "On in interactive sessions" | Enum `auto` / `on` / `off`, with "interactive" defined | Update the §6.5 row |
 | §6.5 `threads`: "All cores"; `memory_limit`: "75% of physical RAM" | Available logical CPUs and available memory, both honouring cgroup and job-object limits | Update §6.5 and §1.3 |
-| §6.5 has no `decoded_cache` | `decoded_cache` (`auto`, `off`), provisional until M0-35 | Add to §6.5 and §4.5 |
+| §6.5 has no `decoded_cache` | `decoded_cache` (`auto`, `off`), decided by [decision 0009](../decisions/0009-topology-encoding.md) | Added to §6.5 and §4.5 in M0-41 |
 | §3.3C: tiers "selected at startup" | Detected once per process; selected per session at plan time, below the detected ceiling | Reword §3.3C |
 | §1.0 bundle entries have no temp directory | `tmp/` reserved for spill files of read-write sessions | Add to §1.0 and to the bundle-format spec (M0-12) |
 | §6.5 `temp_directory` doesn't mention session subdirectories | Per-session `hopgraph-<pid>-<random>/` with stale-directory cleanup | Add to §6.5 |
