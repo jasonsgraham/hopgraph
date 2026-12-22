@@ -270,7 +270,8 @@ fn check_all(dir: &Path, reference: &Naive) {
                 let want = naive_khop(reference, &g, &khop_sources, hops, both);
                 for prefetch in [false, enc == Encoding::Fixed] {
                     let got = kernels::khop::run(&g, &khop_sources, hops, both, prefetch);
-                    if prefetch && no_readahead(&io) {
+                    // One hop prefetches nothing: the frontier is the source alone.
+                    if prefetch && no_readahead(&io) && hops > 1 {
                         assert_unsupported(got.err(), &what);
                         continue;
                     }
