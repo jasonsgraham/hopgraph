@@ -60,7 +60,10 @@ class Measure(unittest.TestCase):
         """)
         m = self.run_cmd(code)
         self.assertEqual(m.exit_code, 0)
-        self.assertLess(m.peak_rss_bytes, 64 * MIB)  # 128 MiB of clean file pages were resident
+        # 128 MiB of clean file pages were resident; the interpreter alone commits up to ~70 MiB
+        # (free-threaded builds on Windows), so compare with an interpreter that maps nothing.
+        idle = self.run_cmd("import mmap, time\ntime.sleep(0.3)")
+        self.assertLess(m.peak_rss_bytes - idle.peak_rss_bytes, 64 * MIB)
 
     def test_descendant_memory_is_included(self):
         child = "import time; b = b'z' * (150 << 20); time.sleep(0.5)"
