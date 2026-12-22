@@ -13,12 +13,14 @@
 //! IO: [--io mmap|pread|buffered|uring|uring-direct] [--advice normal|random|sequential] (mmap)
 //!     [--cache-mib 1024] [--block-kib 16] [--queue-depth 32] (buffered; uring: per thread)
 //!     uring (Linux) reads a k-hop frontier or a row batch as one io_uring batch: no --prefetch.
+//!     On Windows, pread has no --prefetch (src/os.rs) and reports no page-in counters.
 
 mod build;
 mod cache;
 mod files;
 mod graph;
 mod kernels;
+mod os;
 mod pack;
 mod store;
 #[cfg(test)]
@@ -240,13 +242,13 @@ fn io_from_args(a: &Args) -> Result<Io> {
 
 /// Process counters at a point in time, so a report covers only the measured interval.
 struct Mark {
-    rusage: cache::Rusage,
+    rusage: Option<os::Rusage>,
     cache: cache::CacheStats,
 }
 
 fn mark(io: &Io) -> Mark {
     Mark {
-        rusage: cache::rusage(),
+        rusage: os::rusage(),
         cache: match io {
             Io::Buffered(c) => c.stats(),
             _ => cache::CacheStats::default(),
@@ -257,11 +259,11 @@ fn mark(io: &Io) -> Mark {
 /// The I/O mode and what it did since `before`: page-ins for every mode, cache counters for
 /// buffered.
 fn io_report(io: &Io, before: &Mark) -> Value {
-    let after = cache::rusage();
-    let mut v = json!({
-        "major_faults": after.major_faults - before.rusage.major_faults,
-        "block_inputs": after.block_inputs - before.rusage.block_inputs,
-    });
+    let mut v = json!({});
+    if let (Some(after), Some(b)) = (os::rusage(), before.rusage) {
+        v["major_faults"] = json!(after.major_faults - b.major_faults);
+        v["block_inputs"] = json!(after.block_inputs - b.block_inputs);
+    }
     match io {
         Io::Mmap(advice) => {
             v["mode"] = json!("mmap");
