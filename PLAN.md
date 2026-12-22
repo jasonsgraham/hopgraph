@@ -65,18 +65,18 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 
 **Decisions closed in M0**
 
-| Decision | Options | Criterion |
-| :--- | :--- | :--- |
-| Cypher parser | Hand-written recursive descent vs. parser generator | Error-message quality, compile time, ease of Kùzu-dialect forms |
-| Morsel scheduler | Custom work-stealing vs. adapting an existing work-stealing pool | Control over degree-aware splitting and cancellation |
-| Factorized vector representation | Group-tree layout and flattening rules | Measured on 2-hop aggregates through Twitter-2010 supernodes |
-| HTTP stack | Minimal embedded server vs. full async framework | Binary size, dependency count |
-| Remote I/O client | Object-store crate vs. per-provider SDKs | Binary size, provider coverage, credential chains |
-| Graph renderer | sigma.js vs. cosmos (or other WebGL renderer) | Frame rate at 50k elements, bundle size, license |
-| `io_mode` default | `mmap`, `buffered`, or `auto` | I/O mode study above |
-| `topology_encoding` default and decoded-cache policy | Compressed, fixed, or per-partition choice; when iterative algorithms decode | Topology layout study above |
-| `reorder` default | `none`, `degree`, or `bfs` | Topology layout study above |
-| License | Permissive (MIT/Apache-2.0) vs. other | Adoption goals |
+| Decision | Options | Criterion | Record |
+| :--- | :--- | :--- | :--- |
+| Cypher parser | Hand-written recursive descent vs. parser generator | Error-message quality, compile time, ease of Kùzu-dialect forms | [0002](decisions/0002-cypher-parser.md) |
+| Morsel scheduler | Custom work-stealing vs. adapting an existing work-stealing pool | Control over degree-aware splitting and cancellation | [0003](decisions/0003-morsel-scheduler.md) |
+| Factorized vector representation | Group-tree layout and flattening rules | Measured on 2-hop aggregates through Twitter-2010 supernodes | [0004](decisions/0004-factorized-representation.md) |
+| HTTP stack | Minimal embedded server vs. full async framework | Binary size, dependency count | [0005](decisions/0005-http-stack.md) |
+| Remote I/O client | Object-store crate vs. per-provider SDKs | Binary size, provider coverage, credential chains | [0006](decisions/0006-remote-io-client.md) |
+| Graph renderer | sigma.js vs. cosmos (or other WebGL renderer) | Frame rate at 50k elements, bundle size, license | [0007](decisions/0007-graph-renderer.md) |
+| `io_mode` default | `mmap`, `buffered`, or `auto` | I/O mode study above | [0008](decisions/0008-io-mode.md) |
+| `topology_encoding` default and decoded-cache policy | Compressed, fixed, or per-partition choice; when iterative algorithms decode | Topology layout study above | [0009](decisions/0009-topology-encoding.md) |
+| `reorder` default | `none`, `degree`, or `bfs` | Topology layout study above | [0010](decisions/0010-reorder.md) |
+| License | Permissive (MIT/Apache-2.0) vs. other | Adoption goals | [0001](decisions/0001-license.md) |
 
 **Acceptance**: The harness reproduces every baseline in [Performance Targets](#performance-targets) on the reference machine. The corpus has an expected-outcome file per fixture. All spec documents are reviewed and consistent with architecture.md.
 
@@ -100,7 +100,7 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 - `hopgraph rebuild` (architecture §6.7).
 - Settings: `memory_limit`, `threads`, `temp_directory`, `io_mode`, `progress`, `sniff_strict`; spill directory rules (architecture §1.3).
 - VFS with both I/O modes.
-- Ingest options `reorder` and `topology_encoding` (architecture §1.2, §4.5).
+- Ingest options `reorder` (default `none`, [decision 0010](decisions/0010-reorder.md)) and `topology_encoding` (default `fixed`, [decision 0009](decisions/0009-topology-encoding.md)) (architecture §1.2, §4.5).
 - Error reporting and rejects (architecture §2.6); progress and cancellation.
 - `hopgraph ingest`, `hopgraph stats` (counts, degree distribution, reciprocity).
 

@@ -108,7 +108,7 @@ The auto-detector that reads a sample of each input and proposes an ingest spec:
 
 ### Morsel
 
-A batch of 2,048 physical IDs (or, for high-degree nodes, a slice of one node's neighbor range) pushed through the operator pipeline as a unit of parallel work.
+A unit of parallel work pushed through the operator pipeline: up to 2,048 physical IDs or about 65,000 neighbor entries, whichever is reached first, split lazily by weight so that a high-degree node's neighbor range can span several morsels ([decision 0003](decisions/0003-morsel-scheduler.md)).
 
 ### Factorized Batch
 

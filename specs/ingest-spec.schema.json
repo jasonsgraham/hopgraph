@@ -328,7 +328,7 @@
       "additionalProperties": false,
       "properties": {
         "reorder": { "enum": ["none", "degree", "bfs"] },
-        "topology_encoding": { "enum": ["compressed", "fixed"] },
+        "topology_encoding": { "enum": ["fixed", "compressed"] },
         "id_width": { "enum": ["auto", "u32", "u64"] },
         "on_error": { "enum": ["fail", "skip"] },
         "rejects_directory": { "type": ["string", "null"] },

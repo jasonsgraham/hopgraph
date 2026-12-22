@@ -25,7 +25,7 @@ This is the detailed technical design behind [DESIGN.md](DESIGN.md). The build o
 Every component relies on these rules:
 
 1. **ID alignment**: every column covers a contiguous physical-ID range (§1.4A). Node physical ID $i$ is row $i - start$ of every node column whose range covers $i$, and edge physical ID $j$ likewise for edge columns; an ID outside a column's range reads as null.
-2. **Bounded memory**: engine allocations stay within `memory_limit` and spill beyond it. File data is paged either by the OS (mmap) or by the buffered-I/O cache, which is itself charged to the limit (§1.3).
+2. **Bounded memory**: engine allocations stay within `memory_limit` and spill beyond it. File data is paged by the OS through mmap; the engine keeps no file cache of its own in v0 (§1.3).
 3. **Structure apart from payload**: topology holds IDs only. Weights and every other value live in property columns.
 4. **One engine**: Python, CLI, Cypher, and the web explorer all call the same core through the same plans.
 5. **No physical ID reuse between compactions**: deleted IDs stay tombstoned until compaction renumbers them, so virtual-column alignment and snapshot visibility can't be broken by slot reuse.
@@ -102,7 +102,7 @@ A typed pattern (`-[:produces|consumes]->`) opens only the named partitions; an 
 - Example: node 0 connects to `[100, 102, 105]`; the block stores base `100` and deltas `[2, 3]` in 2 bits each.
 - Sequential scans decode whole blocks with SIMD; the "check edge" operation (§3.1) binary-searches the block headers, then decodes one block.
 - Edge IDs aren't sorted, so they are bit-packed to the bundle's ID width without delta encoding.
-- Low-degree nodes share blocks. The encoder falls back to fixed-width IDs per partition when compression would not save space, and the ingest option `topology_encoding: fixed` forces fixed width (§4.5).
+- Low-degree nodes share blocks. Ingest writes `fixed` by default (`topology_encoding`, [decision 0009](decisions/0009-topology-encoding.md)); `compressed` is the option for topologies that approach `memory_limit`, and falls back to fixed-width IDs per partition when compression would not save space (§4.5). The byte layouts of both are in [specs/bundle-format.md](specs/bundle-format.md#binary-files).
 
 **Integer width.** Each bundle uses u32 node IDs when the node count fits and u64 otherwise, and does the same for edge IDs. Kernels are generic over the width, so one binary serves both.
 
@@ -136,14 +136,18 @@ Traversal uses **physical IDs** (dense array indexes); users see **logical IDs**
 
 ### 1.3 I/O and the Memory Budget
 
-By default HopGraph runs no buffer pool for its own files; it hands paging to the OS kernel through mmap. A buffered mode covers the access patterns where mmap loses (below).
+By default HopGraph runs no buffer pool for its own files; it hands paging to the OS kernel through mmap and steers it with access hints ([decision 0008](decisions/0008-io-mode.md)).
 
 - **Demand paging**: For a 50 GB bundle queried only for "Users in New York", the OS loads only the pages of the partitions and columns involved.
 - **Instant open**: Opening maps files and reads the manifest and catalog; nothing is deserialized.
 - **Memory pressure**: Mapped bundle files are read-only, so the OS drops their pages without writing them back.
 - **Prefetch hints**: Sequential algorithm scans use `madvise`-style hints (or the platform's equivalent) for read-ahead; random traversals hint random access.
-- **Memory limit**: `memory_limit` (default 75% of physical RAM) caps engine allocations: hash tables, sort buffers, ingest buffers, algorithm working arrays, the decoded-topology cache (§4.5), the virtual-column page cache (§1.4C), and the buffered-mode cache. Operators that can exceed it spill to `temp_directory` (§6.5): inside the bundle for read-write opens, and the OS temp dir for read-only opens and temporary databases. An operation that can't spill fails with an error that names the setting, never with a crash from running out of memory.
-- **I/O modes** (`io_mode` setting): `mmap` (provisional default, set in M0) maps bundle and attached files. `buffered` reads blocks with positioned reads (`pread`, plus asynchronous I/O where the platform offers it) into a cache charged to `memory_limit`. Buffered mode exists because larger-than-RAM random access through mmap suffers synchronous page faults, TLB shootdowns, and kernel eviction limits (Crotty, Leis & Pavlo, CIDR 2022). The VFS (§10) hides the mode from every layer above it. In buffered mode, results that reference cached blocks pin them until the consumer releases the Arrow buffers, or are copied out when pinning would exceed the limit. M0 benchmarks both modes; an `auto` mode that picks per access pattern ships only if the measurements justify it.
+- **Memory limit**: `memory_limit` (default 75% of physical RAM) caps engine allocations: hash tables, sort buffers, ingest buffers, algorithm working arrays, the decoded-topology cache (§4.5), and the virtual-column page cache (§1.4C). Operators that can exceed it spill to `temp_directory` (§6.5): inside the bundle for read-write opens, and the OS temp dir for read-only opens and temporary databases. An operation that can't spill fails with an error that names the setting, never with a crash from running out of memory.
+- **I/O mode** (`io_mode` setting, [decision 0008](decisions/0008-io-mode.md)): `mmap`, the only mode in v0, maps bundle and attached files. The M0 I/O study (bench/studies/io-mode.md) found that the costs which motivate a buffer pool of the engine's own come from synchronous faults and read-around, not from mapping, so the mmap path carries rules instead of a second mode:
+  - **Random access** (neighbor lists, feature columns) maps with `MADV_RANDOM` or the platform's equivalent, and asks for a whole k-hop frontier or row batch with `MADV_WILLNEED` before reading it. Without these hints Linux read random rows 21× slower.
+  - **A sequential scan of a file larger than free memory** uses positioned reads with read-ahead through the same page cache, 1.8–3.3× faster than faulting it in. Scans that fit read through the map.
+  - The operator chooses by its access pattern; no runtime measurement picks the path. The VFS (§10) hides both paths from every layer above it.
+  - `buffered` (direct I/O into an engine cache) and io_uring are not in v0: neither won on macOS or Linux, and `buffered` held 4–8 GiB. They stay candidates for a many-core NVMe machine. Windows is not yet measured; it can change how the hints are given, not the default.
 
 **Topology specs**
 
@@ -154,7 +158,7 @@ By default HopGraph runs no buffer pool for its own files; it hands paging to th
 | Integrity | Per-file checksums in the manifest; full verification on demand and at checkpoint |
 | Alignment | All arrays 64-byte aligned to match CPU cache lines |
 | Partitioning | `out` + `in` per directed type, `both` per undirected type; sparse directory for rare types |
-| Encoding | Blocked delta + bit-packing with skip headers; fixed-width fallback |
+| Encoding | `fixed` by default; `compressed` (blocked delta + bit-packing with skip headers, fixed-width fallback per partition) as an option ([decision 0009](decisions/0009-topology-encoding.md)) |
 
 ### 1.4 The Property Store
 
@@ -231,7 +235,7 @@ Attached files are never modified. A write to a virtual column goes to the Delta
 
 | Feature | Design Detail |
 | :--- | :--- |
-| Memory access | mmap (or buffered, §1.3) for native, Arrow IPC, `.npy`, and stored `.npz` columns; bounded page cache for Parquet |
+| Memory access | mmap (§1.3) for native, Arrow IPC, `.npy`, and stored `.npz` columns; bounded page cache for Parquet |
 | Compression | None for native columns (narrow integer widths instead); external files keep their own compression |
 | Update pattern | Delta Tier versions → checkpoint into new native columns or patches |
 | String storage | Arrow string-view layout; dictionary encoding for categoricals |
@@ -414,7 +418,7 @@ The combined forms the requirements name ("edges with features", "nodes with fea
 - `on_missing_endpoint`: `create` (default; counted and reported), `skip`, or `fail`. Applies when node files are given and an edge refers to an unknown ID.
 - `duplicates`: `keep` (default; multigraph) or `dedupe`. For undirected types, `dedupe` also collapses reciprocal pairs ($u\to v$ and $v\to u$ are one edge).
 
-**Spec-level options**: `reorder` (`none`, `degree`, `bfs`; default set in M0) and `topology_encoding` (`compressed` or `fixed`) (§4.5).
+**Spec-level options**: `reorder` (`none`, `degree`, `bfs`; default `none`, [decision 0010](decisions/0010-reorder.md)) and `topology_encoding` (`fixed` or `compressed`; default `fixed`, [decision 0009](decisions/0009-topology-encoding.md)) (§4.5).
 
 ### 2.2 Containers and Dialects
 
@@ -428,7 +432,7 @@ The combined forms the requirements name ("edges with features", "nodes with fea
 | In-memory | Arrow tables and streams (Arrow PyCapsule interface), Polars and pandas DataFrames, NumPy arrays (including memory-mapped ones) via Python |
 | Compression | gzip and zstd detected by magic bytes and decompressed while streaming |
 | Multiple files | Globs or directories of same-role, same-schema files, read in sorted path order |
-| Remote | `http(s)://`, `s3://`, `gs://`, `az://`, and `hf://` URLs for any container above. Credentials come from each provider's standard environment and config chain; Parquet footers and row groups are fetched with range requests. Always imported (§2.7) |
+| Remote | `http(s)://`, `s3://`, `gs://`, `az://`, and `hf://` URLs for any container above. Credentials come from each provider's standard environment and config chain; Parquet footers and row groups are fetched with range requests. Always imported (§2.7). The client is object_store, with a HopGraph layer for AWS profiles and SSO, Hugging Face, and glob listing ([decision 0006](decisions/0006-remote-io-client.md)) |
 | Kùzu / LadybugDB export | A directory written by Kùzu's `EXPORT DATABASE` (`schema.cypher`, `copy.cypher`, CSV or Parquet data) is translated into an ingest spec. Node tables become labels with their own ID namespace and their primary key as the ID column (a uniqueness constraint from 1.0). REL tables become relationship types with their FROM/TO endpoint labels, and each `COPY` statement becomes a file entry. Targets the Kùzu 0.11 export format; LadybugDB is covered while its export stays compatible |
 
 Matrix Market, METIS, GraphML, GML, GEXF, and Pajek import belong to the post-1.0 format track (PLAN.md). GEXF and GraphML **export** is in 0.1.
@@ -539,7 +543,7 @@ Standard graph databases use pull-based iterators: find one neighbor, then find 
 
 For `MATCH (a)-[:FOLLOWS]->(b) WHERE b.age > 30`:
 
-1. **Parsing and binding**: Text becomes an AST, and names (labels, relationship types, property keys) are bound against the catalog (§1.5). Unknown names produce errors that suggest the nearest known name.
+1. **Parsing and binding**: A hand-written recursive-descent parser, with precedence climbing for expressions and a context-sensitive lexer ([decision 0002](decisions/0002-cypher-parser.md)), turns text into an AST, and names (labels, relationship types, property keys) are bound against the catalog (§1.5). Unknown names produce errors that suggest the nearest known name. A reviewed query corpus, the openCypher TCK's parse cases, and fuzzing (no panics; print and re-parse gives the same tree) stand in for a generator's ambiguity check.
 2. **Rule-based rewrites**, always beneficial:
    - **Predicate pushdown**: `age > 30` moves as close to the scan as possible, including into Parquet row-group scans.
    - **Relationship-type pushdown**: Pattern types select partitions.
@@ -596,10 +600,11 @@ A cost-based optimizer (CBO) works from the catalog statistics (§1.5):
 
 The design is inspired by the HyPer and DuckDB morsel papers.
 
-**A. The morsel**: a batch of 2,048 physical IDs. Work is split into many morsels instead of one thread per query.
+**A. The morsel**: a batch of up to 2,048 physical IDs or about 65,000 neighbor entries, whichever is reached first; kernels whose cost per entry varies (triangle count) add a cost estimate to the weight. Work is split into many morsels instead of one thread per query ([decision 0003](decisions/0003-morsel-scheduler.md)).
 
-- **Degree-aware splitting**: A node whose degree exceeds a threshold is split into neighbor-range morsels, so one supernode with millions of edges is spread across cores instead of stalling one.
-- **Work stealing**: Idle cores steal morsels from busy cores' queues.
+- **One pool with priorities**: Queries, algorithms, and ingest share one pool of `threads` workers. Each job has per-worker deques; at every morsel boundary a worker takes the highest-priority job with work, so a short query keeps its idle latency while PageRank runs.
+- **Degree-aware splitting as work is taken**: A taken task is halved by weight until it fits the budget, splitting a supernode's neighbor list into ranges. It happens lazily in the scheduler, not in each kernel, so no serial pass precedes the first morsel.
+- **Work stealing**: Idle workers steal tasks from busy workers' deques.
 
 **B. Push-based vectorization**:
 
@@ -652,7 +657,7 @@ MERGE (s)-[r:RELATED {predicate: f.predicate}]->(o)
 
 Flat row-at-a-time results blow up on graphs. A 2-hop pattern from a node of degree $10^4$ whose neighbors also have degree $10^4$ produces $10^8$ rows, most of them repeating the same prefix. Factorization and worst-case optimal joins are Kùzu's main execution advantages, and HopGraph adopts both.
 
-**Factorized batches.** An intermediate batch is a tree of vector groups instead of a flat table. `Expand` appends a child group that holds each parent row's neighbors as a range (often the decoded CSR block itself) instead of repeating the parent's columns per neighbor.
+**Factorized batches** ([decision 0004](decisions/0004-factorized-representation.md)). An intermediate batch is a tree of vector groups instead of a flat table. `Expand` appends a child group that holds each parent row's neighbors as a run instead of repeating the parent's columns per neighbor. A run is **implicit**, a borrowed slice of a CSR list (often the decoded block itself), or **explicit**, a selection left by a filter. Rules R1–R7 of the M0-37 spike (spikes/factorized/README.md) say what each operator does on a group tree.
 
 - Filters, projections, and aggregates that touch one group run on it directly.
 - `count(*)`, `sum`, and other decomposable aggregates multiply and sum over groups without enumerating rows; a 2-hop count is a sum of degrees.
@@ -748,8 +753,8 @@ GDS copies the stored graph into an in-memory projection before every analysis, 
 
 ### 4.5 Algorithm Performance
 
-1. **Decode cost is budgeted.** Compressed neighbor lists (§1.1) save memory bandwidth but cost decode time; block decoding is SIMD bit-unpacking plus a prefix sum. Iterative algorithms (PageRank, label propagation, Louvain, FastRP) decode a partition once into a fixed-width in-memory copy, the **decoded cache**, when it fits within `memory_limit`, and reuse it across iterations. Otherwise every iteration streams the compressed form. Ingest can also store a partition fixed-width (`topology_encoding: fixed`). M0 measures decode overhead and sets both defaults.
-2. **Vertex order is chosen at ingest.** Physical IDs are internal, so ingest can renumber nodes for cache locality (`reorder`, §1.2). Locality-aware orders typically speed up iterative algorithms and traversals on social graphs; M0 measures the gain and picks the default.
+1. **Decode cost is budgeted.** Compressed neighbor lists (§1.1) save memory and bandwidth but cost decode time; block decoding is SIMD bit-unpacking plus a prefix sum. Ingest stores partitions fixed-width by default, because compression costs 1.3–3.9× on PageRank, BFS, and WCC in memory ([decision 0009](decisions/0009-topology-encoding.md)). For compressed partitions, iterative algorithms (PageRank, label propagation, Louvain, FastRP) decode a partition once into a fixed-width in-memory copy, the **decoded cache** (`decoded_cache = auto`), when it fits within `memory_limit`, and reuse it across iterations; otherwise every iteration streams the compressed form. Single traversals never decode a whole partition: on LiveJournal that costs four times a whole BFS.
+2. **Vertex order is chosen at ingest.** Physical IDs are internal, so ingest can renumber nodes for cache locality (`reorder`, §1.2). The default is `none` ([decision 0010](decisions/0010-reorder.md)): degree order was slower almost everywhere, because it concentrates the hubs in the first morsels, and BFS order gained at most 18%.
 3. **Push or pull, sparse or dense frontiers.** Frontier-based algorithms (BFS, SSSP, label propagation, k-core peeling) switch between sparse queues with push and dense bitmaps with pull according to frontier size, generalizing direction-optimizing BFS (§3.4).
 4. **Synchronization-light kernels.** These include union-find WCC with sampling (Afforest), degree-ordered triangle counting, bucketed parallel k-core, Louvain with buffered moves, and per-thread accumulators merged at morsel boundaries. Atomics are used only where nothing cheaper works.
 5. **Weights in traversal order.** A weighted algorithm reads the weight column by edge ID. For imported edges that is `out` order, so the reads are sequential. Edges from attached files have arbitrary edge IDs, so the decoded cache stores their weights alongside the neighbors.
@@ -913,7 +918,8 @@ The Python package is a thin wrapper over the C ABI loaded with `ctypes`. The sh
 | `threads` | All cores | Worker threads for queries, ingest, and algorithms |
 | `temp_directory` | Inside the bundle for read-write opens; OS temp dir for read-only opens and temporary databases | Spill files and temporary databases |
 | `cache_directory` | The platform cache directory | Downloaded datasets (§6.8) |
-| `io_mode` | `mmap` (provisional; set in M0) | `mmap` or `buffered` (§1.3) |
+| `io_mode` | `mmap` | `mmap`, the only mode in v0 (§1.3, [decision 0008](decisions/0008-io-mode.md)) |
+| `decoded_cache` | `auto` | `auto` (decode compressed partitions for iterative algorithms when they fit in `memory_limit`) or `off` (§4.5) |
 | `durability` (1.0) | `full` | WAL `fsync` policy (§5.2) |
 | `ui_element_budget` | 50,000 | Maximum elements sent to the explorer (§7.2) |
 | `progress` | On in interactive sessions | Progress reporting |
@@ -928,7 +934,7 @@ Settings are set through `connect(**settings)` / `db.set()`, `CALL hopgraph.set(
 
 - **Form**: A dynamic library built against a versioned extension C ABI. It registers readers (containers, URL schemes), scalar and aggregate functions, procedures, and index types.
 - **Install and load**: `CALL hopgraph.install('<name>')` downloads a signed build for the running version and platform from the official repository, and `CALL hopgraph.load('<name>')` loads it. Known extensions autoload on first use (e.g. an `s3://` URL). Offline install from a local file is supported.
-- **Candidates**: Remote I/O (TLS and cloud SDK dependencies), vector search (§8.1), RDF import (§8.4), and additional formats (PLAN T1).
+- **Candidates**: Remote I/O (object_store with its TLS stack, [decision 0006](decisions/0006-remote-io-client.md): about 6.4 MB), vector search (§8.1), RDF import (§8.4), and additional formats (PLAN T1).
 - **Timeline**: The ABI is designed in M0, and built-in features already register through it. Loading from disk ships post-1.0 (PLAN T7).
 
 ### 6.7 Dump, Restore, Rebuild
@@ -961,6 +967,7 @@ flowchart LR
 - **In-process**: `hopgraph ui` and `db.ui()` start an HTTP server inside the process that already holds the database, so the explorer and a notebook share one engine, one snapshot model, and the session's `mutate` columns. `hopgraph ui edges.csv` opens a temporary database first (§2.8). Because the server runs in the holding process, the bundle lock (§1.0) never blocks it.
 - **Embedded assets**: The compiled web app is embedded in the binary. It needs no network access or CDN and works offline.
 - **Transport**: JSON for control and schema; Arrow IPC streams (decoded by Arrow JS) for result batches; server-sent events for progress; an endpoint to cancel a running query.
+- **Server stack**: hyper 1 with hyper-util on a single-threaded tokio runtime in a dedicated thread, with a small hand-written router and a `Content-Length` check before reading a body ([decision 0005](decisions/0005-http-stack.md)). Engine work never runs on that thread: jobs run on the morsel scheduler, and response bodies pull from them through a bounded channel.
 - **Security**: Binds `127.0.0.1` on a random free port. Every request needs a per-session token carried in the launch URL. Binding another interface requires an explicit flag and prints a warning.
 - **Read-only by default**: Actions that change a bundle are available only when the explorer is started with `--allow-writes` / `db.ui(allow_writes=True)` in a read-write session. These are the ingest screen on an existing bundle, `write`-mode algorithms, `materialize`, and `refresh`. Ingesting into a temporary or new, empty database is always allowed.
 
@@ -979,7 +986,7 @@ flowchart LR
 
 ### 7.3 Frontend Constraints
 
-- TypeScript; the renderer is chosen in M0 (candidates: sigma.js, cosmos), judged on WebGL performance at the element budget, bundle size, and license.
+- TypeScript; the renderer is cosmos.gl (the MIT package `@cosmos.gl/graph`, never the CC-BY-NC `@cosmograph/cosmos`), behind a renderer interface with sigma.js as the fallback ([decision 0007](decisions/0007-graph-renderer.md)). It is the only candidate that held 60 fps at the element budget on a 2012 integrated GPU, and its force layout runs on the GPU. Labels are an overlay.
 - Asset budget: under 2 MB compressed.
 - No frontend build tooling or Node runtime is needed by users; it is a release-time step only.
 
@@ -1041,7 +1048,7 @@ RDF is an **interchange format**, not a storage model. A lightweight importer (s
 1. **Plan**: The optimizer turns the query into a pipeline (`Scan | IdLookup | IndexLookup → Filter → Expand → Project`) and picks the cheapest entry point.
 2. **Scan**: Label bitsets, SIMD column filters, an index, or a pushed-down Parquet scan produce the starting morsels of node IDs.
 3. **Traverse**: Morsels are pushed to the relevant partitions of the CSR topology; supernodes are split across cores, and neighbor lists stay factorized until output (§3.7). Cyclic patterns close with `Intersect`.
-4. **Fetch**: Properties of surviving rows are read by offset (native, Arrow, `.npy`, stored `.npz`), through the page cache (Parquet), or through the buffered-I/O cache (§1.3).
+4. **Fetch**: Properties of surviving rows are read by offset (native, Arrow, `.npy`, stored `.npz`) or through the page cache (Parquet) (§1.3).
 5. **Output**: Arrow batches go to Python without a copy, to the CLI as a table, or to the browser as an Arrow IPC stream.
 
 ---
@@ -1053,7 +1060,7 @@ A Rust workspace of crates with high cohesion and low coupling, plus the Python 
 | Crate / package | Contents |
 | :--- | :--- |
 | `hopgraph-core` | Types, ID width generics, Roaring/bitset utilities, catalog, statistics, errors, settings, extension registry |
-| `hopgraph-storage` | Bundle, manifest, and generation writes; VFS (mmap and buffered modes per platform, in-memory backend, object-store backend for remote URLs); topology (Static partitions, encoding, Delta Tier); property columns (native, virtual, segments, patches); ID index with namespaces; dump and restore |
+| `hopgraph-storage` | Bundle, manifest, and generation writes; VFS (mmap with access hints and positioned-read scans per platform, in-memory backend, object-store backend for remote URLs); topology (Static partitions, encoding, Delta Tier); property columns (native, virtual, segments, patches); ID index with namespaces; dump and restore |
 | `hopgraph-ingest` | Sniffer; readers (delimited text, JSON Lines, Parquet, Arrow, `.npy`/`.npz`, compression, remote); Kùzu export translation; ingest spec; ID resolution; out-of-core CSR builder and append merge; rejects; `LOAD FROM` row scans |
 | `hopgraph-compute` | SIMD kernels (decode, filter, sorted-list intersection), traversal kernels, spillable hash tables and sort |
 | `hopgraph-query` | Cypher parser (including Kùzu-dialect forms), binder, function library, logical planner, cost-based optimizer, plan cache |
