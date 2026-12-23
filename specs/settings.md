@@ -161,7 +161,7 @@ A session's effective value comes from the highest-precedence source that suppli
 
 Rules:
 
-- A per-call override applies to that call only and doesn't change the session value.
+- A per-call override applies to that call only and doesn't change the session value. Overriding a setting that isn't **call** fails with `setting_not_changeable`.
 - `db.reset(name)`, `hopgraph.reset(name)`, `CALL hopgraph.reset(name)`, REPL `.reset <name>`, and C ABI `hopgraph_reset` drop the session value, so the open argument, environment, or default applies again. Resetting an **open** setting fails with `setting_not_changeable`.
 - The environment is read at each session open, not continuously. An empty variable (`HOPGRAPH_THREADS=`) counts as unset.
 - `HOPGRAPH_` variables that aren't setting names are ignored, because other tools use the prefix (`HOPGRAPH_LIBRARY` in the Python loader, `HOPGRAPH_DATA` in the benchmark scripts). Exception: a variable within edit distance 2 of a setting's variable gets the warning `environment_variable_unknown` with a suggestion, once per process.
@@ -171,7 +171,7 @@ Rules:
 ### Validation
 
 - Values are validated when they are set: at open for open arguments and environment variables, at the call for session values and per-call overrides.
-- An open validates all its values first, and if any is invalid, the open fails and reports every invalid value in one error. A partial set is never applied.
+- An open validates all its values first, and if any is invalid, the open fails and reports every invalid value in one error. A partial set is never applied. With several invalid values the error's message is `<n> invalid settings`, its code is the first invalid value's, and each value's own error is listed under it.
 - A rejected session value or override leaves the previous value in place.
 - Warnings never block. Python raises them as `hopgraph.HopGraphWarning` through the `warnings` module; the CLI prints them to stderr; Cypher returns them as notifications on the result.
 

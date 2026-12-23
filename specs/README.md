@@ -11,6 +11,14 @@ Reference specifications written in M0. Each one is normative for implementation
 | [`web-api.md`](web-api.md), with [`web-api.openapi.yaml`](web-api.openapi.yaml) and the mock server in [`web/mock/`](../web/mock/) | M0-14 [#12](https://github.com/jasonsgraham/hopgraph/issues/12) | FE | draft |
 | [`python-runtime.md`](python-runtime.md), enforced by [`.github/scripts/check-python`](../.github/scripts/check-python) | [#44](https://github.com/jasonsgraham/hopgraph/issues/44) | PY | v0 |
 
+## Error codes
+
+Every error and warning has one stable snake_case code across all surfaces (Python, the C ABI, the CLI, and the web API). Each spec lists its codes in a table headed `Code` (or `Warning code`); `hopgraph-core`'s `ErrorCode` and `WarningCode` hold exactly the codes of those tables, and a test fails when they differ. Messages follow *what is wrong; why; how to fix it*. Codes no single spec owns:
+
+| Code | When |
+| :--- | :--- |
+| `cancelled` | The caller cancelled the operation (a C ABI or Python call, a web API job, or an extension callback). Work already committed stays; a generation write that hadn't committed leaves the previous generation current |
+
 ## Consistency review (M0-43)
 
 [#33](https://github.com/jasonsgraham/hopgraph/issues/33), 2026-12-22, ARCH. Every spec above was read against architecture.md after decisions 0002–0010 ([decisions/](../decisions/README.md)) were applied. **Open differences: none.**
