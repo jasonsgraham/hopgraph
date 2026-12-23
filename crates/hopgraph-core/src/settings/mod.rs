@@ -158,13 +158,17 @@ macro_rules! settings_table {
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Effective {
             $(#[doc = $description] pub $field: $ty,)+
+            /// The canonical text of every value, in table order, for name-based lookups.
+            canonical: Box<[String]>,
         }
 
         impl Effective {
             fn from_values(values: &[Value]) -> Effective {
+                let canonical = values.iter().map(Value::canonical).collect();
                 let mut values = values.iter();
                 Effective {
                     $($field: <$ty as FromValue>::from_value(values.next().expect("one value per setting")),)+
+                    canonical,
                 }
             }
         }
@@ -292,6 +296,16 @@ pub struct Settings {
     environment: Vec<Option<Value>>,
     open: Vec<Option<Value>>,
     session: Vec<Option<Value>>,
+}
+
+impl Effective {
+    /// The value of the setting `name` in canonical text form, as listings show it; `None` for
+    /// a name that isn't a setting. Extensions read settings this way (specs/extension-abi.md,
+    /// Host API).
+    pub fn canonical(&self, name: &str) -> Option<&str> {
+        let i = DEFINITIONS.iter().position(|d| d.name == name)?;
+        Some(&self.canonical[i])
+    }
 }
 
 /// The `HOPGRAPH_` variable of a setting.

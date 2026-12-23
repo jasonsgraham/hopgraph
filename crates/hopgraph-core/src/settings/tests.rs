@@ -147,7 +147,7 @@ fn error_messages_follow_the_spec_templates() {
         err.message(),
         "invalid value 'eight' for setting 'threads' (from HOPGRAPH_THREADS): expected an integer from 1 to 4096."
     );
-    assert_eq!(err.details(), [("setting", "threads".to_owned())]);
+    assert_eq!(err.details(), [("setting".into(), "threads".to_owned())]);
     assert_eq!(
         message(s.set("threads", "4097")),
         "threads 4097 is above the maximum of 4096."

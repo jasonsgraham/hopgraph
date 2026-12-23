@@ -3,6 +3,7 @@
 //! [`ErrorCode`] and [`WarningCode`] hold exactly the codes of the specs' `Code` and
 //! `Warning code` tables; `tests/spec_codes.rs` fails when they differ.
 
+use std::borrow::Cow;
 use std::fmt;
 
 /// Defines a code enum whose variants map one-to-one to snake_case strings.
@@ -48,6 +49,7 @@ codes! {
     ErrorCode {
         // specs/README.md
         Cancelled = "cancelled": "The caller cancelled the operation.",
+        IoError = "io_error": "The operating system failed a read, write, or create.",
         // specs/bundle-format.md
         BundleNotFound = "bundle_not_found": "Read-only open of a missing path.",
         NotABundle = "not_a_bundle": "A non-empty directory without `MANIFEST`, or a file.",
@@ -66,7 +68,7 @@ codes! {
         ExtensionIncompatible = "extension_incompatible": "ABI major or minimum HopGraph version mismatch.",
         ExtensionConflict = "extension_conflict": "Name clash with a built-in or loaded extension, or a duplicate item.",
         ExtensionSignatureInvalid = "extension_signature_invalid": "Signature missing or not from a trusted key.",
-        ExtensionError = "extension_error": "An extension callback failed without setting an error.",
+        ExtensionError = "extension_error": "An extension callback failed without setting an error, or with a code of its own.",
         // specs/ingest-spec.md
         SpecInvalid = "spec_invalid": "An ingest spec violates the schema.",
         SpecUnknownField = "spec_unknown_field": "An ingest spec field isn't in this spec version.",
@@ -121,6 +123,8 @@ codes! {
         MemoryLimitAboveAvailable = "memory_limit_above_available": "`memory_limit` exceeds available memory.",
         ThreadsAboveAvailable = "threads_above_available": "`threads` exceeds available CPUs.",
         EnvironmentVariableUnknown = "environment_variable_unknown": "A `HOPGRAPH_` variable is a near miss of a setting's variable.",
+        // specs/extension-abi.md
+        ExtensionWarning = "extension_warning": "An extension warned with a code of its own.",
     }
 }
 
@@ -131,7 +135,7 @@ codes! {
 pub struct Error {
     code: ErrorCode,
     message: String,
-    details: Vec<(&'static str, String)>,
+    details: Vec<(Cow<'static, str>, String)>,
     causes: Vec<Error>,
 }
 
@@ -151,8 +155,12 @@ impl Error {
 
     /// Adds a detail, such as `("setting", "threads")`, which the web API reports in `details`.
     #[must_use]
-    pub fn with_detail(mut self, key: &'static str, value: impl Into<String>) -> Error {
-        self.details.push((key, value.into()));
+    pub fn with_detail(
+        mut self,
+        key: impl Into<Cow<'static, str>>,
+        value: impl Into<String>,
+    ) -> Error {
+        self.details.push((key.into(), value.into()));
         self
     }
 
@@ -185,7 +193,7 @@ impl Error {
     }
 
     /// The details, in the order they were added.
-    pub fn details(&self) -> &[(&'static str, String)] {
+    pub fn details(&self) -> &[(Cow<'static, str>, String)] {
         &self.details
     }
 

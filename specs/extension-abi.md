@@ -56,10 +56,11 @@ Every callback except `init` and the `destroy_*`/`close` functions receives a `h
 
 - A callback that fails calls `host->set_error(ctx, code, message, details_json)` and returns `HOPGRAPH_ERROR`. Codes are stable snake_case strings and messages follow the shared contract: *what is wrong; why; how to fix it*. `details_json` is a JSON object or NULL.
 - Extensions should reuse engine codes where they fit (`parse_error`, `column_not_found`, `memory_limit_exceeded`, `cancelled`), and otherwise prefix their own with the extension name (`spatial_invalid_geometry`).
-- The host reports the error with the extension and item named: `spatial.distance: spatial_invalid_geometry: …`.
+- The host reports the error with the extension and item named: `spatial.distance: spatial_invalid_geometry: …`. An engine code keeps its code; an extension's own code is reported as `extension_error`, with the extension's code in `details.code`. Warnings follow the same rule with `extension_warning`.
+- If a callback calls `set_error` more than once, the first error is reported: it is the cause, and later calls usually re-report it on the way out.
 - A callback that returns `HOPGRAPH_ERROR` without calling `set_error` is reported as `extension_error` with a generic message, and the extension is flagged in `CALL hopgraph.extensions()`.
 - Panics and C++ exceptions must never unwind across the boundary. An extension catches them at every entry point and converts them to errors; the Rust wrapper does this automatically. Unwinding into the host is undefined behavior.
-- `ArrowArrayStream.get_next` returning nonzero must leave a message in `get_last_error`; the host reports it as the extension's error.
+- `ArrowArrayStream.get_next` returning nonzero must leave a message in `get_last_error`; the host reports it as the extension's error. A message of the form `<code>: <message>` (`parse_error: line 12: …`) is reported with that code, as `set_error` would.
 
 ### Memory
 
@@ -70,7 +71,7 @@ Every callback except `init` and the `destroy_*`/`close` functions receives a `h
 
 ### Cancellation and progress
 
-Long-running callbacks poll `host->is_cancelled(ctx)` at least every 10 ms of work, and on cancellation return `HOPGRAPH_ERROR` with code `cancelled`. Callbacks that know their total work report it with `host->report_progress(ctx, done, total)`; the host merges reports into the operation's progress (architecture §3.3D). Streams check cancellation in `get_next`.
+Long-running callbacks poll `host->is_cancelled(ctx)` at least every 10 ms of work, and on cancellation return `HOPGRAPH_ERROR` with code `cancelled`. Callbacks that know their total work report it with `host->report_progress(ctx, done, total)`; the host merges reports into the operation's progress (architecture §3.3D). A stream's `get_next` has no context, so the host checks cancellation between batches; readers keep each batch well under 10 ms of work.
 
 ### Host API
 
@@ -92,9 +93,10 @@ The `hopgraph_ext_host` table:
 A reader adds a container format (architecture §2.2) usable in ingest specs (as the input's `format`), `LOAD FROM`, and attach.
 
 - **Sniffing**: `sniff` gets the file path and its first bytes (at least 64 KiB, or the whole file if shorter) and reports `NONE`, `LOW`, or `HIGH` confidence. The sniffer consults built-in readers and extension readers alike, by `file_extensions` first; two `HIGH` answers for one file are a low-confidence finding naming both formats ([ingest-spec.md](ingest-spec.md#sniffer)).
-- **Opening**: `open` gets a host file handle and the format's options as a JSON object from the ingest spec (`"{}"` when none). Remote files arrive through the same handle, so readers don't know about URLs.
+- **Format names**: `format` matches `[a-z][a-z0-9_]{0,31}`, and `file_extensions` are given without the dot and matched case-insensitively.
+- **Opening**: `open` gets a host file handle and the format's options as a JSON object from the ingest spec (`"{}"` when none). Remote files arrive through the same handle, so readers don't know about URLs. The reader owns the handle from then on and closes it with `file_close`, also when `open` fails.
 - **Schema**: `schema` returns the Arrow schema of the rows. Readers of typed sources set `HOPGRAPH_READER_HEADERLESS` off and report their native types; the sniffer then infers no types.
-- **Scans**: `splits` returns how many independent pieces the file can be scanned in parallel (row groups, byte ranges); `scan` produces one split as an Arrow stream, with projection, conjunctive predicates, and a limit pushed down as hints. The host re-applies every predicate and the limit to what the reader returns, so readers may ignore any of them without affecting results.
+- **Scans**: `splits` returns how many independent pieces the file can be scanned in parallel (row groups, byte ranges); `scan` produces one split as an Arrow stream, with projection, conjunctive predicates, and a limit pushed down as hints. The host re-applies every predicate and the limit to what the reader returns, so readers may ignore any of them without affecting results. The projection is not a hint: a NULL `columns` means every column, and otherwise the stream has exactly the listed columns, in that order. Predicate values are borrowed for the call; a reader that keeps them copies them.
 - **Random access**: readers that set `HOPGRAPH_READER_RANDOM_ACCESS` implement `row_count` and `take`, which makes their files attachable as virtual columns (architecture §1.4C). Others are always imported. Attached files' fingerprints are computed by the host ([bundle-format.md](bundle-format.md#attached-files)).
 
 ### URL schemes
@@ -131,7 +133,7 @@ From M1, every built-in reader (delimited text, JSON Lines, Parquet, Arrow IPC, 
 - Built-ins are compiled into the binary and registered statically at startup by the `hopgraph-core` extension registry, with no dynamic loading. They use the same descriptor structs (Rust `#[repr(C)]` mirrors of the header) and the same host table, so every path an extension would exercise is exercised by the built-ins in every test.
 - Built-ins register without a name prefix: functions as `lower`, procedures as `hopgraph.algo.pagerank`, readers as `csv`. Extensions can't shadow them.
 - A built-in that later moves out of the core into an extension (architecture §6.6 candidates: remote I/O, vector search, RDF import) keeps its names through autoload, so queries don't change.
-- The cost is one indirect call per batch, not per row.
+- The cost is per batch, not per row: a callback through its descriptor costs 3.5 ns, and handing a 2,048-row batch across the Arrow C Stream Interface costs about 1.1 µs for 2 columns and 3.4 µs for 8 (Apple M2, `cargo bench -p hopgraph-core --bench ext_call_overhead`). For 1 billion two-column edges that is about 0.5 CPU-seconds in total.
 
 ### Install, load, and signing (post-1.0)
 
@@ -150,11 +152,15 @@ A `hopgraph-extension` crate (post-1.0) wraps the header in safe traits: `Scalar
 | Code | When |
 | :--- | :--- |
 | `extension_not_installed` | Load or autoload of an extension that isn't installed |
-| `extension_invalid` | Missing entry symbol, bad name, unknown flags, malformed descriptor |
+| `extension_invalid` | Missing entry symbol, bad name, unknown flags, malformed descriptor, or a host call the ABI doesn't allow (a bad alignment, a write to an input file) |
 | `extension_incompatible` | ABI major or minimum HopGraph version mismatch; names both |
 | `extension_conflict` | Name clash with a built-in or loaded extension, or a duplicate item |
 | `extension_signature_invalid` | Signature missing or not from a trusted key, with unsigned loading disabled |
-| `extension_error` | A callback failed without setting an error |
+| `extension_error` | A callback failed without setting an error, or with a code of its own (in `details.code`) |
+
+| Warning code | When |
+| :--- | :--- |
+| `extension_warning` | An extension warned with a code of its own; the message names the item and its code |
 
 ## Examples
 
@@ -286,7 +292,7 @@ Used from an ingest spec as `{"path": "parcels.geojson", "role": "nodes", "forma
 1. **Graph access for extensions** (ARCH, QRY): procedures read the graph only through Cypher. Algorithm extensions need batch neighbor access over the stored CSR and the decoded cache (architecture §4.6); design that API with the post-1.0 vertex-program work (PLAN T7).
 2. **Ingest-spec formats** (ING): ingest-spec.md's `format` enum lists the built-in formats. When loading ships, the schema accepts registered extension formats and their options object; decide whether options live in a field named after the format (as `csv` does) or in a generic `options` field.
 3. **Signing keys and repository** (INFRA): key rotation, revocation, and the repository layout are decided when install ships.
-4. **Host table versioning in Rust** (ARCH): whether built-ins call through the C host table or a Rust trait object with the same semantics. The spec requires identical descriptors; the call path is an implementation choice to settle in M1 with a micro-benchmark.
+4. ~~**Host table versioning in Rust**~~: resolved in M1-02 ([#71](https://github.com/jasonsgraham/hopgraph/issues/71)). Built-ins implement safe Rust traits and call through the C descriptors and host table, like extensions; the measured cost is under [Built-ins](#built-ins).
 
 ## Differences from architecture.md
 

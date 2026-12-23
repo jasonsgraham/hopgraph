@@ -1,10 +1,11 @@
-//! Types, ID width generics, errors, settings, progress and cancellation, and later the
-//! catalog, statistics, bitsets, and the extension registry (architecture §10).
+//! Types, ID width generics, errors, settings, progress and cancellation, the extension
+//! registry, and later the catalog, statistics, and bitsets (architecture §10).
 
 #[cfg(not(target_pointer_width = "64"))]
 compile_error!("HopGraph supports 64-bit targets only: physical IDs index arrays as usize.");
 
 pub mod error;
+pub mod ext;
 pub mod id;
 pub mod progress;
 pub mod settings;
