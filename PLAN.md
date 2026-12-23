@@ -84,7 +84,7 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 
 ## M1 — Ingest and Topology
 
-**Goal**: Any supported edge input → a bundle (or a temporary database) that opens instantly, under bounded memory. This is the critical path of the project.
+**Goal**: Any supported edge input → a bundle (or a temporary database) that opens instantly, under bounded memory. This is the critical path of the project. The ordered, owned task breakdown is in [M1-TASKS.md](M1-TASKS.md).
 
 **Deliverables**
 
@@ -108,7 +108,7 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 
 **Acceptance**
 
-- Every fixture in the corpus ingests to its expected graph (node/edge counts, adjacency, directedness, namespaces), or fails with its expected error message.
+- Every fixture in the corpus ingests to its expected graph (node/edge counts, adjacency, directedness, namespaces), or fails with its expected error message. The `remote/` and `kuzu/` fixtures need M2's readers and are accepted in M2.
 - Every delimited-text fixture, including those with quoted newlines and backslash-escaped quotes, produces identical output with 1 and 8 threads and under every forced `simd_tier`.
 - Twitter-2010 and com-Friendster (undirected) meet the ingest, peak-RSS, size, and reopen targets.
 - Append ingest of a second edge file into Twitter-2010 rewrites only the touched relationship types and matches a from-scratch ingest of both files.
@@ -134,6 +134,7 @@ M4's C ABI and Python skeleton start after M1 (open a bundle, ingest, stats) and
 
 **Acceptance**
 
+- The corpus's `remote/` and `kuzu/` fixtures ingest to their expected graphs or fail with their expected errors.
 - Property values read back by logical ID equal the source files for every fixture (including nulls, mixed types, list-valued labels, time zones, colliding namespaced IDs).
 - A heterogeneous fixture with 50 labels and disjoint property sets uses no more column storage than the sum of its per-label data (no full-length mostly-null columns).
 - Attaching a modified Parquet file is detected on open, and `refresh` recovers.

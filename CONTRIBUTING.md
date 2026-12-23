@@ -1,6 +1,6 @@
 # Contributing to HopGraph
 
-HopGraph is in milestone M0 (Foundations). Start from the [M0 tracking issue](https://github.com/jasonsgraham/hopgraph/issues/35) and the task list in [M0-TASKS.md](M0-TASKS.md).
+HopGraph is in milestone M1 (Ingest and Topology). Start from the [M1 tracking issue](https://github.com/jasonsgraham/hopgraph/issues/101) and the task list in [M1-TASKS.md](M1-TASKS.md). M0 (Foundations) is accepted ([report](bench/acceptance/M0.md)); its task list is [M0-TASKS.md](M0-TASKS.md).
 
 ## Repository layout
 

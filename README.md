@@ -102,15 +102,16 @@ Design targets on a 16 GB laptop, calibrated in M0 against measured baselines (f
 | [architecture.md](architecture.md) | Technical design: storage, ingest, query engine, analytics, transactions, interfaces, explorer |
 | [PLAN.md](PLAN.md) | Milestones M0–M7, post-1.0 tracks, performance targets, risks |
 | [M0-TASKS.md](M0-TASKS.md) | The M0 task list: owners, order, conventions |
+| [M1-TASKS.md](M1-TASKS.md) | The M1 task list: owners, order, coverage |
 | [CONCEPTS.md](CONCEPTS.md) | Glossary |
 
 ## Contributing
 
-M0 builds the foundations: the benchmark harness, baselines, reference specs, and the decisions that are expensive to change later.
+M1 builds ingest and the topology: any supported edge input into a bundle that opens instantly, under bounded memory. M0's foundations (the benchmark harness, baselines, reference specs, and decisions) are in place.
 
-1. Start from the [M0 tracking issue](https://github.com/jasonsgraham/hopgraph/issues/35). Each task is an issue labeled by `owner:` role, `wave:`, `size:`, and `kind:`.
+1. Start from the [M1 tracking issue](https://github.com/jasonsgraham/hopgraph/issues/101). Each task is an issue labeled by `owner:` role, `wave:`, `size:`, and `kind:`.
 2. Pick an issue whose **blocked by** list is clear. Dependencies are native GitHub issue links and are also listed in each issue body.
-3. Follow the conventions in [M0-TASKS.md](M0-TASKS.md#conventions-set-by-m0-01). Prototypes go in `spikes/`, decisions are recorded in `decisions/`, and benchmark results come from the harness.
+3. Follow the conventions in [M0-TASKS.md](M0-TASKS.md#conventions-set-by-m0-01) and [M1-TASKS.md](M1-TASKS.md#conventions). Production code goes in `crates/`, prototypes in `spikes/`, decisions are recorded in `decisions/`, and benchmark results come from the harness.
 
 ## License
 
