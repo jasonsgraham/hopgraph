@@ -166,7 +166,7 @@ typedef struct hopgraph_ext_predicate {
 
 typedef struct hopgraph_ext_scan_request {
   uint32_t struct_size;
-  const int32_t* columns;               /* projection, in output order */
+  const int32_t* columns;               /* projection, in output order; NULL: every column */
   size_t n_columns;
   const hopgraph_ext_predicate* predicates;
   size_t n_predicates;
@@ -185,7 +185,8 @@ typedef struct hopgraph_reader {
   hopgraph_status (*sniff)(hopgraph_ext_context* ctx, void* user_data, const char* path,
                            const uint8_t* head, size_t head_len,
                            hopgraph_ext_confidence* confidence_out);
-  /* options_json: the input's format-specific options object from the ingest spec, or "{}". */
+  /* options_json: the input's format-specific options object from the ingest spec, or "{}".
+   * The reader owns `file` from here on and closes it with host->file_close, even on failure. */
   hopgraph_status (*open)(hopgraph_ext_context* ctx, void* user_data, hopgraph_ext_file* file,
                           const char* options_json, void** state_out);
   hopgraph_status (*schema)(hopgraph_ext_context* ctx, void* state, struct ArrowSchema* out);

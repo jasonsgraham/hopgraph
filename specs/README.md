@@ -18,6 +18,7 @@ Every error and warning has one stable snake_case code across all surfaces (Pyth
 | Code | When |
 | :--- | :--- |
 | `cancelled` | The caller cancelled the operation (a C ABI or Python call, a web API job, or an extension callback). Work already committed stays; a generation write that hadn't committed leaves the previous generation current |
+| `io_error` | The operating system failed a read, write, or create (permission denied, disk full, a device error). The message names the file and the OS error |
 
 ## Consistency review (M0-43)
 
