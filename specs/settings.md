@@ -65,7 +65,7 @@ The most worker threads the session's operations (queries, ingest, algorithms) r
 
 - **Available CPUs** is the number of logical CPUs the process may use: the affinity mask, capped by the cgroup CPU quota on Linux rounded up to a whole CPU, and the job-object limit on Windows. On machines with performance and efficiency cores, all count.
 - Values above the available CPUs are accepted, with the warning `threads_above_available`.
-- How worker threads are pooled across sessions is the morsel scheduler's choice ([decision 0003](../decisions/0003-morsel-scheduler.md)). The contract is only that one session never runs more than `threads` workers at once.
+- A session's operations together never run more than `threads` workers at once; an operation with a per-call override runs at most that many workers of its own. Worker threads come from one pool per process, shared by every session ([decision 0003](../decisions/0003-morsel-scheduler.md)); it starts with one worker per available CPU and grows when a `threads` value asks for more.
 - Algorithms (architecture §4.2), ingest, and queries accept a per-call `threads` override.
 
 #### `temp_directory`
