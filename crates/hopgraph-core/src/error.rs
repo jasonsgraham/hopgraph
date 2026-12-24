@@ -164,6 +164,20 @@ impl Error {
         self
     }
 
+    /// A failed file operation: `not_found` when the path doesn't exist, else `io_error`. The
+    /// message names the action, the path, and the OS error; `path` is a detail.
+    pub fn io(action: &str, path: &std::path::Path, error: &std::io::Error) -> Error {
+        let code = match error.kind() {
+            std::io::ErrorKind::NotFound => ErrorCode::NotFound,
+            _ => ErrorCode::IoError,
+        };
+        Error::new(
+            code,
+            format!("Couldn't {action} {}: {error}.", path.display()),
+        )
+        .with_detail("path", path.display().to_string())
+    }
+
     /// Groups several errors under one. The group's code is its first error's.
     ///
     /// # Panics

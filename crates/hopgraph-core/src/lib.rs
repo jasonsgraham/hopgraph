@@ -1,5 +1,6 @@
 //! Types, ID width generics, errors, settings, progress and cancellation, the extension
-//! registry, and later the catalog, statistics, and bitsets (architecture §10).
+//! registry, the OS file layer under the VFS, and later the catalog, statistics, and bitsets
+//! (architecture §10).
 
 #[cfg(not(target_pointer_width = "64"))]
 compile_error!("HopGraph supports 64-bit targets only: physical IDs index arrays as usize.");
@@ -7,6 +8,7 @@ compile_error!("HopGraph supports 64-bit targets only: physical IDs index arrays
 pub mod error;
 pub mod ext;
 pub mod id;
+pub mod io;
 pub mod progress;
 pub mod settings;
 pub mod simd;

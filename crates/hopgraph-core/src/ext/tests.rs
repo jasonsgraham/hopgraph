@@ -971,7 +971,7 @@ fn temp_files_are_writable_and_deleted_when_closed() {
         assert_eq!(file.info(ctx)?.size, 8);
         assert!(
             file.map(ctx, 0, 8).is_none(),
-            "mapping arrives with the VFS"
+            "temp files read through file_read"
         );
         drop(file);
         Ok(Confidence::None)
@@ -988,9 +988,18 @@ fn input_files_are_read_only() {
     let input = Mutex::new(Some(HostFile::open(&path).unwrap()));
     let registry = probe_registry(move |ctx| {
         let file = input.lock().unwrap().take().unwrap().into_raw();
-        let write = HOST.file_write.unwrap();
-        // SAFETY: a live context and host file, closed below.
-        let status = unsafe { write(ctx.raw, file, 0, 1, b"x".as_ptr().cast()) };
+        let (write, map) = (HOST.file_write.unwrap(), HOST.file_map.unwrap());
+        // SAFETY: a live context and host file, closed below; a non-NULL map covers the range.
+        let (status, mapped, past_end) = unsafe {
+            let start = map(ctx.raw, file, 1, 3);
+            (
+                write(ctx.raw, file, 0, 1, b"x".as_ptr().cast()),
+                (!start.is_null()).then(|| std::slice::from_raw_parts(start.cast::<u8>(), 3)),
+                map(ctx.raw, file, 2, 3),
+            )
+        };
+        assert_eq!(mapped, Some(&b"kv\n"[..]), "inputs map read-only");
+        assert!(past_end.is_null(), "a range past the end doesn't map");
         // SAFETY: closes the file once.
         unsafe { HOST.file_close.unwrap()(file) };
         assert_eq!(status, HOPGRAPH_ERROR);
