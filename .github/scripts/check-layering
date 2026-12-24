@@ -2,7 +2,8 @@
 """Fail if any workspace crate depends on a hopgraph crate outside its allowed layer.
 
 The allowed edges are the "May depend on" column of crates/README.md. Crates declare only the
-dependencies they use; this check keeps every edge pointing in the allowed direction.
+dependencies they use; this check keeps every edge pointing in the allowed direction. The
+work-stealing pool is in hopgraph-core, so ingest reaches it without depending on the runtime.
 """
 
 import json

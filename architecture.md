@@ -1075,12 +1075,12 @@ A Rust workspace of crates with high cohesion and low coupling, plus the Python 
 
 | Crate / package | Contents |
 | :--- | :--- |
-| `hopgraph-core` | Types, ID width generics, Roaring/bitset utilities, catalog, statistics, errors, settings, extension registry; the OS file layer under the VFS (read-only maps with access hints, positioned reads with read-ahead, free memory), which the extension host's `file_map` also uses |
+| `hopgraph-core` | Types, ID width generics, Roaring/bitset utilities, catalog, statistics, errors, settings, the work-stealing pool that queries, algorithms, and ingest share (§3.3A), extension registry; the OS file layer under the VFS (read-only maps with access hints, positioned reads with read-ahead, free memory), which the extension host's `file_map` also uses |
 | `hopgraph-storage` | Bundle, manifest, and generation writes; VFS (mmap with access hints and positioned-read scans per platform, in-memory backend, object-store backend for remote URLs); topology (Static partitions, encoding, Delta Tier); property columns (native, virtual, segments, patches); ID index with namespaces; dump and restore |
 | `hopgraph-ingest` | Sniffer; readers (delimited text, JSON Lines, Parquet, Arrow, `.npy`/`.npz`, compression, remote); Kùzu export translation; ingest spec; ID resolution; out-of-core CSR builder and append merge; rejects; `LOAD FROM` row scans |
 | `hopgraph-compute` | SIMD kernels (decode, filter, sorted-list intersection), traversal kernels, spillable hash tables and sort |
 | `hopgraph-query` | Cypher parser (including Kùzu-dialect forms), binder, function library, logical planner, cost-based optimizer, plan cache |
-| `hopgraph-runtime` | Morsel scheduler, push pipeline over factorized batches, physical operators, cancellation and progress |
+| `hopgraph-runtime` | Push pipeline over factorized batches and physical operators, run as morsels on core's pool, with cancellation and progress |
 | `hopgraph-graph` | Algorithms and their five modes, memory estimation, projections (masks, derived types, edge splits), decoded cache, neighborhood aggregation, samplers, generators, PyG backend service, exporters |
 | `hopgraph-txn` (1.0) | WAL, single-writer MVCC, tombstones, checkpoint, compaction |
 | `hopgraph-index` (1.0) | Secondary hash indexes |

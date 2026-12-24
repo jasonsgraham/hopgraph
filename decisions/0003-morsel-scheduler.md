@@ -49,4 +49,5 @@ The deciding measurement is the short query next to PageRank: only a pool that k
 - [x] architecture.md §3.3A: the morsel is weight-bounded; splitting is lazy; one pool with priorities
 - [x] CONCEPTS.md: the morsel definition
 - [x] PLAN.md M0 decisions table: links this record
-- [ ] Before M3: model-check the deque and the sleep protocol with loom; keep the spike's coverage and stress tests in CI; measure fairness among more than two concurrent jobs, and progress reporting with the meter
+- [x] M1-05: the pool is `hopgraph-core::pool`, so ingest shares it; the spike's coverage, deque stress, cancellation, and priority tests run in CI with the crate's tests
+- [ ] Before M3: model-check the deque and the sleep protocol with loom; measure fairness among more than two concurrent jobs, and progress reporting with the meter

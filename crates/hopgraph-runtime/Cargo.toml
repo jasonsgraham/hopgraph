@@ -1,6 +1,6 @@
 [package]
 name = "hopgraph-runtime"
-description = "HopGraph execution runtime: morsel scheduler and push pipeline"
+description = "HopGraph execution runtime: push pipeline and physical operators"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
