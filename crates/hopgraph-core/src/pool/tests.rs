@@ -453,28 +453,29 @@ impl Kernel for Logged<'_> {
     }
 }
 
-/// Checks order, not time, so it holds on a loaded runner: once the interactive job's first
-/// morsel starts, each worker starts at most a couple of batch morsels (one it took before it
-/// saw the new job's tasks) until the interactive job is done. Oldest-first service would run
-/// the batch job's hundreds of remaining morsels first.
+/// Checks order, not time, so it holds on a loaded runner. One worker makes the order exact:
+/// after the morsel in flight, it runs every query morsel before the next batch morsel.
+/// Oldest-first service would run the batch job's remaining morsels first. (With
+/// more workers, one that sees no query task, such as while another is splitting it, rightly
+/// runs batch work.)
 #[test]
 fn an_interactive_job_overtakes_a_running_batch_job() {
-    let pool = Pool::new(2);
+    let pool = Pool::new(1);
     let log = Mutex::new(Vec::new());
     std::thread::scope(|sc| {
         sc.spawn(|| {
             let long = Logged {
                 name: "batch",
-                n: 400,
-                ms: 2,
+                n: 100,
+                ms: 1,
                 log: &log,
             };
-            run(&pool, &long, &Limit::new(2), ITEM_COST).unwrap();
+            run(&pool, &long, &Limit::new(1), ITEM_COST).unwrap();
         });
         while log.lock().unwrap().len() < 10 {
             std::thread::sleep(Duration::from_millis(1));
         }
-        let (limit, cancel) = (Limit::new(2), CancellationToken::new());
+        let (limit, cancel) = (Limit::new(1), CancellationToken::new());
         let mut options = JobOptions::new("query", &limit, &cancel);
         options.priority = Priority::Interactive;
         options.budget = ITEM_COST;
@@ -493,9 +494,9 @@ fn an_interactive_job_overtakes_a_running_batch_job() {
         .iter()
         .filter(|&&e| e == ("batch", "start"))
         .count();
-    assert!(
-        during <= 4,
-        "{during} batch morsels started while the query ran"
+    assert_eq!(
+        during, 0,
+        "batch morsels started while the query ran: {log:?}"
     );
     let after = log[last..]
         .iter()
