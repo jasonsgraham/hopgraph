@@ -75,6 +75,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace --all-targets --locked
       - run: cargo test --workspace --locked
+      - name: Tests at each lower simd_tier (specs/settings.md)
+        shell: bash
+        run: |
+          for tier in $(cargo run -q --locked -p hopgraph-core --example simd_tiers); do
+            echo "::group::HOPGRAPH_SIMD_TIER=$tier"
+            HOPGRAPH_SIMD_TIER=$tier cargo test --workspace --locked
+            echo "::endgroup::"
+          done
       - name: C ABI symbol is exported
         if: runner.os == 'Linux'
         run: nm -D --defined-only target/debug/libhopgraph_c.so | grep -w hopgraph_version
