@@ -2,7 +2,7 @@
 
 Small fixture files covering every role, layout, container, dialect, and error case in architecture §2 and the [ingest spec](../specs/ingest-spec.md). Each fixture is paired with an expected-outcome file: the expected graph, or the expected error and its location. The corpus was built in M0-16 ([#14](https://github.com/jasonsgraham/hopgraph/issues/14)).
 
-From M1 on, ingest is tested against it (PLAN M1 acceptance): every fixture ingests to its expected graph or fails with its expected error. M1's sniffer tuning and reader fuzzing are seeded from it. Remote fixtures are served by the test servers of M0-17 ([#15](https://github.com/jasonsgraham/hopgraph/issues/15)).
+From M1 on, ingest is tested against it (PLAN M1 acceptance): every fixture ingests to its expected graph or fails with its expected error. The runner is `crates/hopgraph-ingest/tests/corpus.rs`, over `hopgraph-testkit`'s `corpus` module, in `cargo test`; it lists fixtures ingest can't run yet as pending, and `remote/` and `kuzu/` as deferred to M2. M1's sniffer tuning and reader fuzzing are seeded from it. Remote fixtures are served by the test servers of M0-17 ([#15](https://github.com/jasonsgraham/hopgraph/issues/15)).
 
 ```console
 $ corpus/check              # validate every fixture; CI runs this

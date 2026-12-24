@@ -264,6 +264,9 @@ version = "0.0.0"
 [[package]]
 name = "hopgraph-ingest"
 version = "0.0.0"
+dependencies = [
+ "hopgraph-testkit",
+]
 
 [[package]]
 name = "hopgraph-query"
@@ -282,6 +285,14 @@ name = "hopgraph-storage"
 version = "0.0.0"
 dependencies = [
  "hopgraph-core",
+]
+
+[[package]]
+name = "hopgraph-testkit"
+version = "0.0.0"
+dependencies = [
+ "hopgraph-core",
+ "serde_json",
 ]
 
 [[package]]

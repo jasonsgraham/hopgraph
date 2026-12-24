@@ -5,6 +5,7 @@
 #[cfg(not(target_pointer_width = "64"))]
 compile_error!("HopGraph supports 64-bit targets only: physical IDs index arrays as usize.");
 
+pub mod crash;
 pub mod error;
 pub mod ext;
 pub mod id;

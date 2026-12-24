@@ -4,6 +4,8 @@
 The allowed edges are the "May depend on" column of crates/README.md. Crates declare only the
 dependencies they use; this check keeps every edge pointing in the allowed direction. The
 work-stealing pool is in hopgraph-core, so ingest reaches it without depending on the runtime.
+hopgraph-testkit is the one exception to the table: any crate may list it, but only under
+[dev-dependencies], so it never reaches shipped code.
 """
 
 import json
@@ -23,7 +25,9 @@ ALLOWED = {
     "hopgraph-capi": {"core", "storage", "ingest", "query", "runtime", "graph", "txn", "index"},
     "hopgraph-server": {"core", "capi"},
     "hopgraph-cli": {"core", "capi", "server"},
+    "hopgraph-testkit": {"core", "storage"},
 }
+TESTKIT = "hopgraph-testkit"
 
 meta = json.loads(
     subprocess.run(
@@ -39,6 +43,10 @@ for pkg in meta["packages"]:
         continue
     allowed = {f"hopgraph-{d}" for d in ALLOWED[name]}
     for dep in pkg["dependencies"]:
+        if dep["name"] == TESTKIT and name != TESTKIT:
+            if dep["kind"] != "dev":
+                errors.append(f"{name} -> {TESTKIT} must be a dev-dependency")
+            continue
         if dep["name"].startswith("hopgraph-") and dep["name"] not in allowed:
             errors.append(f"{name} -> {dep['name']} is not an allowed edge")
 missing = set(ALLOWED) - {p["name"] for p in meta["packages"]}

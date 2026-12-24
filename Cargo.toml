@@ -17,6 +17,7 @@ publish = false
 # directions are checked in CI by .github/scripts/check-layering (crates/README.md).
 [workspace.dependencies]
 hopgraph-core = { path = "crates/hopgraph-core" }
+hopgraph-testkit = { path = "crates/hopgraph-testkit" }
 
 [workspace.lints.rust]
 missing_docs = "warn"
