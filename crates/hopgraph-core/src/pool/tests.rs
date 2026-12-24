@@ -433,47 +433,75 @@ fn the_pool_grows_to_a_limit_above_its_size() {
     assert!(k.reached.load(Relaxed), "three workers ran at once");
 }
 
-/// One item per morsel, each sleeping `ms`.
-struct Sleepy {
+/// One item per morsel, each sleeping `ms`, logging when its morsels start and end.
+struct Logged<'a> {
+    name: &'static str,
     n: u64,
     ms: u64,
+    log: &'a Mutex<Vec<(&'static str, &'static str)>>,
 }
 
-impl Kernel for Sleepy {
+impl Kernel for Logged<'_> {
     fn domain(&self) -> Domain<'_> {
         Domain::Items(self.n)
     }
     fn run(&self, t: Task) -> Result<()> {
+        self.log.lock().unwrap().push((self.name, "start"));
         std::thread::sleep(Duration::from_millis(self.ms * (t.hi - t.lo)));
+        self.log.lock().unwrap().push((self.name, "end"));
         Ok(())
     }
 }
 
+/// Checks order, not time, so it holds on a loaded runner: once the interactive job's first
+/// morsel starts, each worker starts at most a couple of batch morsels (one it took before it
+/// saw the new job's tasks) until the interactive job is done. Oldest-first service would run
+/// the batch job's hundreds of remaining morsels first.
 #[test]
 fn an_interactive_job_overtakes_a_running_batch_job() {
     let pool = Pool::new(2);
-    let long_done = AtomicBool::new(false);
-    let short = Mutex::new(Duration::ZERO);
+    let log = Mutex::new(Vec::new());
     std::thread::scope(|sc| {
         sc.spawn(|| {
-            run(&pool, &Sleepy { n: 400, ms: 2 }, &Limit::new(2), ITEM_COST).unwrap();
-            long_done.store(true, Relaxed);
+            let long = Logged {
+                name: "batch",
+                n: 400,
+                ms: 2,
+                log: &log,
+            };
+            run(&pool, &long, &Limit::new(2), ITEM_COST).unwrap();
         });
-        std::thread::sleep(Duration::from_millis(40));
+        while log.lock().unwrap().len() < 10 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         let (limit, cancel) = (Limit::new(2), CancellationToken::new());
         let mut options = JobOptions::new("query", &limit, &cancel);
         options.priority = Priority::Interactive;
         options.budget = ITEM_COST;
-        let t = Instant::now();
-        pool.run(&Sleepy { n: 4, ms: 1 }, options).unwrap();
-        *short.lock().unwrap() = t.elapsed();
-        assert!(!long_done.load(Relaxed), "the long job finished first");
+        let short = Logged {
+            name: "query",
+            n: 4,
+            ms: 1,
+            log: &log,
+        };
+        pool.run(&short, options).unwrap();
     });
-    let short = *short.lock().unwrap();
+    let log = log.into_inner().unwrap();
+    let first = log.iter().position(|&e| e == ("query", "start")).unwrap();
+    let last = log.iter().rposition(|&e| e == ("query", "end")).unwrap();
+    let during = log[first..last]
+        .iter()
+        .filter(|&&e| e == ("batch", "start"))
+        .count();
     assert!(
-        short < Duration::from_millis(100),
-        "short job took {short:?}"
+        during <= 4,
+        "{during} batch morsels started while the query ran"
     );
+    let after = log[last..]
+        .iter()
+        .filter(|&&e| e == ("batch", "start"))
+        .count();
+    assert!(after > 0, "the batch job finished before the query");
 }
 
 #[test]
