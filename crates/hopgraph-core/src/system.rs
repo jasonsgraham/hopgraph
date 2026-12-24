@@ -37,6 +37,21 @@ pub fn available_memory() -> u64 {
     }
 }
 
+/// What the process's cgroup still lets it use: the tightest of `limit − usage` over its
+/// cgroup's ancestors (v2: `memory.max − memory.current`; v1: `memory.limit_in_bytes −
+/// memory.usage_in_bytes`). `None` without a limit.
+#[cfg(target_os = "linux")]
+pub(crate) fn cgroup_headroom(cgroups: &str, root: &std::path::Path) -> Option<u64> {
+    platform::cgroup_memory(cgroups, root, platform::Measure::Headroom)
+}
+
+/// What the job object still lets the process commit: the per-process limit minus the
+/// process's committed memory, or the job limit minus the job's peak. `None` without a limit.
+#[cfg(windows)]
+pub(crate) fn job_headroom() -> Option<u64> {
+    platform::job_headroom()
+}
+
 /// Logical CPUs the process may use: the affinity mask, capped by the cgroup CPU quota on
 /// Linux (rounded up to a whole CPU), and the job object's affinity on Windows. Performance
 /// and efficiency cores all count.
@@ -73,6 +88,29 @@ mod platform {
     }
 
     pub(super) fn cgroup_memory_limit(cgroups: &str, root: &Path) -> Option<u64> {
+        cgroup_memory(cgroups, root, Measure::Limit)
+    }
+
+    /// What [`cgroup_memory`] reports for each cgroup with a limit.
+    #[derive(Clone, Copy)]
+    pub(super) enum Measure {
+        Limit,
+        Headroom,
+    }
+
+    /// The tightest limit, or limit minus usage, over the process's cgroups and their
+    /// ancestors.
+    pub(super) fn cgroup_memory(cgroups: &str, root: &Path, measure: Measure) -> Option<u64> {
+        let value = |limit_file: &Path, usage_file: &Path| {
+            let limit = read_limit(limit_file)?;
+            match measure {
+                Measure::Limit => Some(limit),
+                Measure::Headroom => {
+                    let usage = read_limit(usage_file).unwrap_or(0);
+                    Some(limit.saturating_sub(usage))
+                }
+            }
+        };
         let mut limit: Option<u64> = None;
         let mut tighten = |value: Option<u64>| {
             if let Some(v) = value {
@@ -91,7 +129,7 @@ mod platform {
                 // cgroup v2: every ancestor's memory.max applies.
                 let mut dir = root.join(relative);
                 loop {
-                    tighten(read_limit(&dir.join("memory.max")));
+                    tighten(value(&dir.join("memory.max"), &dir.join("memory.current")));
                     if dir == root || !dir.pop() {
                         break;
                     }
@@ -99,9 +137,18 @@ mod platform {
             } else if controllers.split(',').any(|c| c == "memory") {
                 // cgroup v1. Inside a container the hierarchy is often mounted at its own root.
                 let base = root.join("memory");
+                let own = base.join(relative);
                 tighten(
-                    read_limit(&base.join(relative).join("memory.limit_in_bytes"))
-                        .or_else(|| read_limit(&base.join("memory.limit_in_bytes"))),
+                    value(
+                        &own.join("memory.limit_in_bytes"),
+                        &own.join("memory.usage_in_bytes"),
+                    )
+                    .or_else(|| {
+                        value(
+                            &base.join("memory.limit_in_bytes"),
+                            &base.join("memory.usage_in_bytes"),
+                        )
+                    }),
                 );
             }
         }
@@ -202,6 +249,44 @@ mod platform {
         let job = (flags & JOB_OBJECT_LIMIT_JOB_MEMORY != 0).then_some(info.JobMemoryLimit);
         process.into_iter().chain(job).map(|v| v as u64).min()
     }
+
+    pub(super) fn job_headroom() -> Option<u64> {
+        use windows_sys::Win32::System::ProcessStatus::{
+            GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
+        };
+        // SAFETY: as in `process_memory_limit`; the counters are plain data sized for the call.
+        let (info, committed) = unsafe {
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            if QueryInformationJobObject(
+                std::ptr::null_mut(),
+                JobObjectExtendedLimitInformation,
+                (&raw mut info).cast(),
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                std::ptr::null_mut(),
+            ) == 0
+            {
+                return None;
+            }
+            let mut counters: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
+            counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+            let ok =
+                GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut counters).cast(), counters.cb);
+            (
+                info,
+                if ok != 0 {
+                    counters.PrivateUsage as u64
+                } else {
+                    0
+                },
+            )
+        };
+        let flags = info.BasicLimitInformation.LimitFlags;
+        let process = (flags & JOB_OBJECT_LIMIT_PROCESS_MEMORY != 0)
+            .then(|| (info.ProcessMemoryLimit as u64).saturating_sub(committed));
+        let job = (flags & JOB_OBJECT_LIMIT_JOB_MEMORY != 0)
+            .then(|| (info.JobMemoryLimit as u64).saturating_sub(info.PeakJobMemoryUsed as u64));
+        process.into_iter().chain(job).min()
+    }
 }
 
 fn std_available_cpus() -> usize {
@@ -238,6 +323,18 @@ mod tests {
             Some(1 << 29)
         );
         assert_eq!(platform::cgroup_memory_limit("0::/\n", &root), None);
+        // Headroom: the leaf has 512 MiB with 200 MiB used; the parent 1 GiB with 900 MiB.
+        std::fs::write(leaf.join("memory.current"), "209715200\n").unwrap();
+        std::fs::write(root.join("a/memory.current"), "943718400\n").unwrap();
+        assert_eq!(
+            cgroup_headroom("0::/a/b\n", &root),
+            Some((1 << 30) - 943_718_400)
+        );
+        std::fs::write(root.join("a/memory.max"), "max\n").unwrap();
+        assert_eq!(
+            cgroup_headroom("0::/a/b\n", &root),
+            Some((1 << 29) - 209_715_200)
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

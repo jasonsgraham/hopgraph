@@ -1075,7 +1075,7 @@ A Rust workspace of crates with high cohesion and low coupling, plus the Python 
 
 | Crate / package | Contents |
 | :--- | :--- |
-| `hopgraph-core` | Types, ID width generics, Roaring/bitset utilities, catalog, statistics, errors, settings, extension registry |
+| `hopgraph-core` | Types, ID width generics, Roaring/bitset utilities, catalog, statistics, errors, settings, extension registry; the OS file layer under the VFS (read-only maps with access hints, positioned reads with read-ahead, free memory), which the extension host's `file_map` also uses |
 | `hopgraph-storage` | Bundle, manifest, and generation writes; VFS (mmap with access hints and positioned-read scans per platform, in-memory backend, object-store backend for remote URLs); topology (Static partitions, encoding, Delta Tier); property columns (native, virtual, segments, patches); ID index with namespaces; dump and restore |
 | `hopgraph-ingest` | Sniffer; readers (delimited text, JSON Lines, Parquet, Arrow, `.npy`/`.npz`, compression, remote); Kùzu export translation; ingest spec; ID resolution; out-of-core CSR builder and append merge; rejects; `LOAD FROM` row scans |
 | `hopgraph-compute` | SIMD kernels (decode, filter, sorted-list intersection), traversal kernels, spillable hash tables and sort |

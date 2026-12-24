@@ -4,8 +4,8 @@ The Rust workspace of [architecture.md §10](../architecture.md). Every crate ex
 
 | Crate | Contents | May depend on |
 | :--- | :--- | :--- |
-| `hopgraph-core` | Types, ID width generics, bitsets, catalog, statistics, errors, settings, extension registry | — |
-| `hopgraph-storage` | Bundle and generations, VFS (mmap, buffered, in-memory, object store), topology, property columns, ID index, dump/restore | core |
+| `hopgraph-core` | Types, ID width generics, bitsets, catalog, statistics, errors, settings, extension registry, OS file layer under the VFS | — |
+| `hopgraph-storage` | Bundle and generations, VFS (mmap with hints and positioned-read scans, in-memory, object store), topology, property columns, ID index, dump/restore | core |
 | `hopgraph-compute` | SIMD kernels, traversal kernels, spillable hash tables and sort | core |
 | `hopgraph-ingest` | Sniffer, readers, ingest spec, ID resolution, out-of-core CSR builder, `LOAD FROM` scans | core, storage |
 | `hopgraph-query` | Cypher parser, binder, function library, planner, cost-based optimizer, plan cache | core |

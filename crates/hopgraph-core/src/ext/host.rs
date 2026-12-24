@@ -9,13 +9,14 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
 
 use super::FileInfo;
 use super::abi::*;
 use super::registry::{self, Item};
 use crate::error::{Error, ErrorCode, Result, Warning};
+use crate::io::{Advice, Map, ReadOnlyFile};
 use crate::progress::{CancellationToken, NoProgress, Progress, ProgressSink, ProgressUnit};
 use crate::settings::Effective;
 
@@ -541,15 +542,30 @@ unsafe extern "C" fn host_file_info(
     }
 }
 
-/// Mapping arrives with the VFS (M1-03); until then every file reads through `file_read`,
-/// which the ABI allows whenever `file_map` returns NULL.
+/// Reader inputs on local disk map read-only, once per file, for the file's life; temp files
+/// and files from a registered filesystem return NULL, and the reader uses `file_read`.
 unsafe extern "C" fn host_file_map(
-    _ctx: *mut hopgraph_ext_context,
-    _file: *mut hopgraph_ext_file,
-    _offset: u64,
-    _length: u64,
+    ctx: *mut hopgraph_ext_context,
+    file: *mut hopgraph_ext_file,
+    offset: u64,
+    length: u64,
 ) -> *const c_void {
-    ptr::null()
+    // SAFETY: `ctx` is the running callback's context; `file` is open.
+    let (Some(ctx), Some(file)) = (unsafe { context(ctx) }, unsafe { HostFile::from_raw(file) })
+    else {
+        return ptr::null();
+    };
+    match file.map() {
+        Ok(Some(bytes)) => match offset.checked_add(length) {
+            Some(end) if end <= bytes.len() as u64 => bytes[offset as usize..].as_ptr().cast(),
+            _ => ptr::null(),
+        },
+        Ok(None) => ptr::null(),
+        Err(error) => {
+            ctx.fail(error);
+            ptr::null()
+        }
+    }
 }
 
 unsafe extern "C" fn host_file_close(file: *mut hopgraph_ext_file) {
@@ -605,11 +621,15 @@ pub struct HostFile {
 }
 
 enum Source {
-    Local {
-        file: File,
+    /// A reader's input on local disk, opened read-only.
+    Input {
+        file: ReadOnlyFile,
         path: PathBuf,
-        writable: bool,
+        /// The whole file, mapped on the first `file_map`.
+        map: OnceLock<Map>,
     },
+    /// A temp file for spilling.
+    Temp { file: File, path: PathBuf },
     Remote {
         item: Item,
         descriptor: hopgraph_filesystem,
@@ -628,7 +648,7 @@ unsafe impl Sync for HostFile {}
 impl HostFile {
     /// Opens a local file for reading.
     pub fn open(path: &Path) -> Result<HostFile> {
-        let file = File::open(path).map_err(|e| {
+        let file = ReadOnlyFile::open(path).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 Error::new(
                     ErrorCode::InputNotFound,
@@ -636,16 +656,20 @@ impl HostFile {
                 )
                 .with_detail("path", path.display().to_string())
             } else {
-                io_error("open", path, &e)
+                Error::io("open", path, &e)
             }
         })?;
-        Ok(HostFile::local(file, path.to_owned(), false))
+        Ok(HostFile::new(Source::Input {
+            file,
+            path: path.to_owned(),
+            map: OnceLock::new(),
+        }))
     }
 
     /// A file in `directory` for spilling, deleted when it is closed.
     pub fn temp(directory: &Path) -> Result<HostFile> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        std::fs::create_dir_all(directory).map_err(|e| io_error("create", directory, &e))?;
+        std::fs::create_dir_all(directory).map_err(|e| Error::io("create", directory, &e))?;
         let path = directory.join(format!(
             "ext-{}-{}.tmp",
             std::process::id(),
@@ -661,21 +685,33 @@ impl HostFile {
         }
         let file = options
             .open(&path)
-            .map_err(|e| io_error("create", &path, &e))?;
+            .map_err(|e| Error::io("create", &path, &e))?;
         #[cfg(unix)]
-        std::fs::remove_file(&path).map_err(|e| io_error("unlink", &path, &e))?;
-        Ok(HostFile::local(file, path, true))
+        std::fs::remove_file(&path).map_err(|e| Error::io("unlink", &path, &e))?;
+        Ok(HostFile::new(Source::Temp { file, path }))
     }
 
-    fn local(file: File, path: PathBuf, writable: bool) -> HostFile {
+    fn new(source: Source) -> HostFile {
         HostFile {
-            source: Source::Local {
-                file,
-                path,
-                writable,
-            },
+            source,
             etag: Mutex::new(None),
         }
+    }
+
+    /// The whole file mapped read-only, for a reader's input on local disk; `None` for other
+    /// files.
+    fn map(&self) -> Result<Option<&[u8]>> {
+        let Source::Input { file, path, map } = &self.source else {
+            return Ok(None);
+        };
+        if let Some(map) = map.get() {
+            return Ok(Some(map.bytes()));
+        }
+        // Readers scan their inputs; a racing second map is dropped.
+        let mapped = file
+            .map(Advice::Sequential)
+            .map_err(|e| Error::io("map", path, &e))?;
+        Ok(Some(map.get_or_init(|| mapped).bytes()))
     }
 
     /// A file opened through a registered filesystem.
@@ -713,22 +749,22 @@ impl HostFile {
 
     /// The file's size, modification time, and ETag.
     pub fn info(&self) -> Result<FileInfo> {
-        match &self.source {
-            Source::Local { file, path, .. } => {
-                let metadata = file.metadata().map_err(|e| io_error("stat", path, &e))?;
-                let mtime_us = metadata
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .and_then(|d| i64::try_from(d.as_micros()).ok());
-                Ok(FileInfo {
-                    size: metadata.len(),
-                    mtime_us,
-                    etag: None,
-                })
-            }
-            Source::Remote { info, .. } => Ok(info.clone()),
-        }
+        let (file, path) = match &self.source {
+            Source::Input { file, path, .. } => (file.file(), path),
+            Source::Temp { file, path } => (file, path),
+            Source::Remote { info, .. } => return Ok(info.clone()),
+        };
+        let metadata = file.metadata().map_err(|e| Error::io("stat", path, &e))?;
+        let mtime_us = metadata
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .and_then(|d| i64::try_from(d.as_micros()).ok());
+        Ok(FileInfo {
+            size: metadata.len(),
+            mtime_us,
+            etag: None,
+        })
     }
 
     fn keep_etag(&self, etag: Option<String>) -> *const c_char {
@@ -740,14 +776,17 @@ impl HostFile {
     /// Reads up to `buffer.len()` bytes at `offset`; fewer only at the end of the file.
     pub fn read_at(&self, op: &Operation, offset: u64, buffer: &mut [u8]) -> Result<usize> {
         match &self.source {
-            Source::Local { file, path, .. } => {
+            Source::Input { file, path, .. } => file
+                .read_at(offset, buffer)
+                .map_err(|e| Error::io("read", path, &e)),
+            Source::Temp { file, path } => {
                 let mut done = 0;
                 while done < buffer.len() {
                     match positioned_read(file, &mut buffer[done..], offset + done as u64) {
                         Ok(0) => break,
                         Ok(n) => done += n,
                         Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                        Err(e) => return Err(io_error("read", path, &e)),
+                        Err(e) => return Err(Error::io("read", path, &e)),
                     }
                 }
                 Ok(done)
@@ -798,12 +837,10 @@ impl HostFile {
 
     fn write_at(&self, offset: u64, buffer: &[u8]) -> Result<()> {
         match &self.source {
-            Source::Local {
-                file,
-                path,
-                writable: true,
-            } => positioned_write(file, buffer, offset).map_err(|e| io_error("write", path, &e)),
-            Source::Local { path, .. } => Err(read_only(&path.display().to_string())),
+            Source::Temp { file, path } => {
+                positioned_write(file, buffer, offset).map_err(|e| Error::io("write", path, &e))
+            }
+            Source::Input { path, .. } => Err(read_only(&path.display().to_string())),
             Source::Remote { url, .. } => Err(read_only(url)),
         }
     }
@@ -831,14 +868,6 @@ fn read_only(name: &str) -> Error {
             "file_write: {name} is a reader's input, which is read-only. Only temp files are writable."
         ),
     )
-}
-
-fn io_error(action: &str, path: &Path, error: &std::io::Error) -> Error {
-    Error::new(
-        ErrorCode::IoError,
-        format!("Couldn't {action} {}: {error}.", path.display()),
-    )
-    .with_detail("path", path.display().to_string())
 }
 
 #[cfg(unix)]
