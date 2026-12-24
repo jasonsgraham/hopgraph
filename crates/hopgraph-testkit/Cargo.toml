@@ -1,0 +1,16 @@
+[package]
+name = "hopgraph-testkit"
+description = "HopGraph test infrastructure: corpus runner, neighbor-list oracle, crash-injection harness"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hopgraph-core = { workspace = true, features = ["crash-points"] }
+serde_json = "1"

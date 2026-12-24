@@ -1087,6 +1087,7 @@ A Rust workspace of crates with high cohesion and low coupling, plus the Python 
 | `hopgraph-capi` | C ABI and Arrow C Data/Stream exports |
 | `hopgraph-server` | HTTP server, API, embedded web assets |
 | `hopgraph-cli` | `hopgraph` binary and REPL |
+| `hopgraph-testkit` | Test infrastructure, a dev-dependency only: corpus runner, neighbor-list oracle, crash-injection harness (crash points in core compile to nothing outside tests) |
 | `python/hopgraph` | ctypes bindings, Arrow PyCapsule results, default connection, fluent API, PyG `FeatureStore`/`GraphStore`, datasets, ecosystem exports |
 | `web/` | TypeScript explorer app |
 
